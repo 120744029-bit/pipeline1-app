@@ -5916,11 +5916,30 @@ function wrViewLoad() {
     wrViewOpen = '';
     var list = document.getElementById('wvList');
     if (list) list.innerHTML = '<div class="wr-picker-empty">正在加载…</div>';
-    var isHist = date !== wrToday();
-    var url = isHist ? BASE + '/weldReports.json' : API_BASE_URL + '/work?action=report-list&from=' + date + '&to=' + date;
-    fetch(url).then(function (r) { return r.json(); }).then(function (res) {
-        var day = isHist ? (((res || {}).days || {})[date] || []) : ((res && res.data) || []);
-        wrViewData = Array.isArray(day) ? day : [];
+    // 任何日期都同时拉动态库 + 静态库，按提交人合并去重，同人取最新一份
+    function wvTs(r) {
+        var v = (r && (r.updated_at || r.created_at)) ? String(r.updated_at || r.created_at) : '';
+        v = v.replace('T', ' ');
+        return v.length >= 19 ? v.slice(0, 19) : v;
+    }
+    Promise.all([
+        fetch(API_BASE_URL + '/work?action=report-list&from=' + date + '&to=' + date).then(function (r) { return r.json(); }).catch(function () { return null; }),
+        fetch(BASE + '/weldReports.json').then(function (r) { return r.json(); }).catch(function () { return null; })
+    ]).then(function (res) {
+        var live = (res[0] && res[0].data) || [];
+        var sd = (((res[1] || {}).days || {})[date]) || [];
+        if (!Array.isArray(live)) live = [];
+        if (!Array.isArray(sd)) sd = [];
+        var byName = {};
+        sd.forEach(function (r) {
+            var k = r.submitter || '游客';
+            if (!byName[k] || wvTs(r) > wvTs(byName[k])) byName[k] = r;
+        });
+        live.forEach(function (r) {
+            var k = r.submitter || '游客';
+            if (!byName[k] || wvTs(r) > wvTs(byName[k])) byName[k] = r;
+        });
+        wrViewData = Object.keys(byName).map(function (k) { return byName[k]; });
         wrViewRender();
     }).catch(function () {
         wrViewData = [];
