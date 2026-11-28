@@ -6068,47 +6068,51 @@ function wrViewExport() {
         XLSX.utils.book_append_sheet(wb, ws, sh.name);
         total += sh.rows.length;
     });
-    var filename = '工作量报表_' + wrViewDate + '.xlsx';
-    var data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    // APP 里这个 WebView 的 plus.io 不支持 Blob 写入、Native.js byte[] 跨界为 null（真机实测）。
+    // 可行方案（真机验证）：xlml 纯文本多 sheet + Native.js OutputStreamWriter 写文本流。
+    // 扩展名 .xls（XML Spreadsheet 2003 格式，Excel/WPS 双击直接打开，3 个 sheet + 列宽都在）。
+    var filename = '工作量报表_' + wrViewDate + '.xls';
     if (IS_APP) {
+        var xml;
         try {
-            var blob = new Blob([data], { type: 'application/octet-stream' });
-            // 1) 先试公共 Download；安卓高版本无"所有文件访问"权限时创建会失败
-            plus.io.resolveLocalFileSystemURL('/storage/emulated/0/Download/', function (dir) {
-                dir.getFile(filename, { create: true }, function (fe) {
-                    fe.createWriter(function (w) {
-                        w.onwrite = function () { showToast('✅ 已导出到 Download/' + filename); };
-                        w.onerror = function () { wrExportFallback(filename, blob); };
-                        w.write(blob);
-                    }, function () { wrExportFallback(filename, blob); });
-                }, function () { wrExportFallback(filename, blob); });
-            }, function () { wrExportFallback(filename, blob); });
+            xml = XLSX.write(wb, { bookType: 'xlml', type: 'string' });
         } catch (e) {
             showToast('❌ 导出失败：' + (e && e.message));
+            return;
+        }
+        var pubPath = '/storage/emulated/0/Download/' + filename;
+        if (wrNativeWriteText(pubPath, xml)) {
+            showToast('✅ 已导出到 Download/' + filename + '（' + total + ' 条）');
+        } else {
+            // 公共 Download 写不进（分区存储）：写应用私有目录并自动打开，方便转发
+            var docPath = plus.io.convertLocalFileSystemURL('_doc/') + filename;
+            if (wrNativeWriteText(docPath, xml)) {
+                showToast('⚠️ Download 无权限，已保存到应用目录并打开');
+                try { plus.runtime.openFile(docPath); } catch (e2) {}
+            } else {
+                showToast('❌ 写入失败：存储不可用');
+            }
         }
     } else {
-        XLSX.writeFile(wb, filename);
+        XLSX.writeFile(wb, filename.replace(/\.xls$/, '.xlsx'));
         showToast('✅ 已导出 ' + total + ' 条');
     }
 }
 
-// Download 写不进去（安卓 11+ 分区存储）：退到应用私有目录 _doc/，一定可写，写完用系统打开方便转发
-function wrExportFallback(filename, blob) {
+// Native.js 文本流写入（真机验证可行）；成功返回 true，失败静默返回 false 由调用方兜底
+function wrNativeWriteText(path, text) {
     try {
-        plus.io.resolveLocalFileSystemURL('_doc/', function (dir) {
-            dir.getFile(filename, { create: true }, function (fe) {
-                fe.createWriter(function (w) {
-                    w.onwrite = function () {
-                        showToast('⚠️ Download 无权限，已保存到应用目录并打开（可在设置里开"所有文件访问"后重试）');
-                        try { plus.runtime.openFile('_doc/' + filename); } catch (e2) {}
-                    };
-                    w.onerror = function () { showToast('❌ 写入失败'); };
-                    w.write(blob);
-                }, function () { showToast('❌ 打开文件失败'); });
-            }, function () { showToast('❌ 创建文件失败'); });
-        }, function () { showToast('❌ 存储不可用'); });
+        var StrCls = plus.android.importClass('java.lang.String');
+        var OutputStreamWriter = plus.android.importClass('java.io.OutputStreamWriter');
+        var FileOutputStream = plus.android.importClass('java.io.FileOutputStream');
+        var fos = new FileOutputStream(path);
+        var osw = new OutputStreamWriter(fos, 'UTF-8');
+        osw.write(new StrCls(text));
+        osw.close();
+        fos.close();
+        return true;
     } catch (e) {
-        showToast('❌ 导出失败：' + (e && e.message));
+        return false;
     }
 }
 
