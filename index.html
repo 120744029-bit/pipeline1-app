@@ -1463,7 +1463,8 @@ function installFetchPolyfill(retry) {
 var APP_VERSION = '4.0.0';
 var currentVersion = APP_VERSION;
 // 网页版（浏览器）= 无 plus：不弹自带键盘、不检查热更新
-var IS_APP = (typeof plus !== 'undefined');
+// 注意：plus 在 plusready 之前不存在，必须加 UA 特征兜底，否则 APP 里会被误判成网页版（4.4.13 修复）
+var IS_APP = (typeof plus !== 'undefined') || /html5plus/i.test(navigator.userAgent);
 
 // ============================================================
 //  账号鉴权（游客 / 普通 / 管理员 / 超级管理员）
@@ -6069,24 +6070,45 @@ function wrViewExport() {
     });
     var filename = '工作量报表_' + wrViewDate + '.xlsx';
     var data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    if (typeof plus !== 'undefined') {
+    if (IS_APP) {
         try {
             var blob = new Blob([data], { type: 'application/octet-stream' });
+            // 1) 先试公共 Download；安卓高版本无"所有文件访问"权限时创建会失败
             plus.io.resolveLocalFileSystemURL('/storage/emulated/0/Download/', function (dir) {
                 dir.getFile(filename, { create: true }, function (fe) {
                     fe.createWriter(function (w) {
                         w.onwrite = function () { showToast('✅ 已导出到 Download/' + filename); };
-                        w.onerror = function () { showToast('❌ 写入失败'); };
+                        w.onerror = function () { wrExportFallback(filename, blob); };
                         w.write(blob);
-                    }, function () { showToast('❌ 打开文件失败'); });
-                }, function () { showToast('❌ 创建文件失败'); });
-            }, function () { showToast('❌ 打开 Download 目录失败'); });
+                    }, function () { wrExportFallback(filename, blob); });
+                }, function () { wrExportFallback(filename, blob); });
+            }, function () { wrExportFallback(filename, blob); });
         } catch (e) {
             showToast('❌ 导出失败：' + (e && e.message));
         }
     } else {
         XLSX.writeFile(wb, filename);
         showToast('✅ 已导出 ' + total + ' 条');
+    }
+}
+
+// Download 写不进去（安卓 11+ 分区存储）：退到应用私有目录 _doc/，一定可写，写完用系统打开方便转发
+function wrExportFallback(filename, blob) {
+    try {
+        plus.io.resolveLocalFileSystemURL('_doc/', function (dir) {
+            dir.getFile(filename, { create: true }, function (fe) {
+                fe.createWriter(function (w) {
+                    w.onwrite = function () {
+                        showToast('⚠️ Download 无权限，已保存到应用目录并打开（可在设置里开"所有文件访问"后重试）');
+                        try { plus.runtime.openFile('_doc/' + filename); } catch (e2) {}
+                    };
+                    w.onerror = function () { showToast('❌ 写入失败'); };
+                    w.write(blob);
+                }, function () { showToast('❌ 打开文件失败'); });
+            }, function () { showToast('❌ 创建文件失败'); });
+        }, function () { showToast('❌ 存储不可用'); });
+    } catch (e) {
+        showToast('❌ 导出失败：' + (e && e.message));
     }
 }
 

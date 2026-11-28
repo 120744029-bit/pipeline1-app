@@ -1,8 +1,8 @@
 {
-  "version": "4.4.12",
+  "version": "4.4.13",
   "updateTime": "2026-11-28 14:09:00",
   "dataUpdateTime": "2026-11-28 16:35:28",
   "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-  "updateLog": "查看报表页：任何日期同时合并动态库+静态库（按人去重取最新），当天归档后也能看到报表。",
+  "updateLog": "修复：APP 被误判成网页版导致自带键盘消失（plus 加载时机问题）；导出表格 Download 无权限时自动存应用目录并打开文件。",
   "updatedAt": "2026-11-28 14:09"
 }
