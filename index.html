@@ -5382,7 +5382,8 @@ if (typeof plus !== 'undefined' && window.plus) {
 // ============================================================
 var WR_HIST_KEY = 'pd.weldReport.history.v1';
 var WR_PEOPLE_KEY = 'pd.weldReport.people.v1';
-var WR_CAT_KEY = 'pd.weldReport.cat.v1';       // 施工分类记住上次选择
+var WR_CAT_KEY = 'pd.weldReport.cat.v1';       // 焊口施工分类记忆（沿用老 key，兼容历史数据）
+var WR_CAT_BRACKET_KEY = 'pd.weldReport.cat.bracket.v1'; // 支架施工分类记忆（独立于焊口）
 var WR_TOTALNOTE_KEY = 'pd.weldReport.totalNote.v1';
 var WR_LASTHASH_KEY = 'pd.weldReport.lastHash.v1'; // 当天已上传内容指纹，用于查重/按钮文案
 var WR_TOTAL_HIST_KEY = 'pd.weldReport.totalNoteHist.v1';
@@ -5471,7 +5472,7 @@ function wrNewRow(type, seq) {
     var r = { type: type, 序号: String(seq || 1) };
     wrFieldsOf(type).forEach(function (f) { r[f] = ''; });
     if (type === 'weld') r['施工分类'] = lsGet(WR_CAT_KEY, WR_CAT_WELD[0]) || WR_CAT_WELD[0];
-    if (type === 'bracket') r['施工分类'] = WR_CAT_BRACKET[0];
+    if (type === 'bracket') r['施工分类'] = lsGet(WR_CAT_BRACKET_KEY, WR_CAT_BRACKET[0]) || WR_CAT_BRACKET[0];
     return r;
 }
 function wrLoginName() {
@@ -5817,7 +5818,10 @@ function wrOpenPicker(field, rowIdx) {
             }
         }
         if (field === '施工分类') {
-            lsSet(WR_CAT_KEY, val);   // 记住上次选择（同类默认带出）
+            // 按行类型各记各的：焊口记焊口、支架记支架
+            var catRow = wrRows[rowIdx];
+            if (catRow && catRow.type === 'bracket') lsSet(WR_CAT_BRACKET_KEY, val);
+            else lsSet(WR_CAT_KEY, val);
         }
         if (field === '备注') wrSaveHistory('备注', val);
         if (field === '管径') {
@@ -5941,6 +5945,18 @@ var WR_VIEW_COLS = {
     bracket: ['序号', '施工分类', '管线号', '支架号', '焊工号', '安装重量', '预制重量'],
     valve: ['序号', '管线号', '阀门位号']
 };
+// 支架列按实际施工分类动态出列：只有安装→只安装重量；只有预制→只预制重量；都有→两列
+function wrBracketCols(bracketRows) {
+    var hasInstall = false, hasPrefab = false;
+    (bracketRows || []).forEach(function (r) {
+        if (wrWeightField(r) === '预制重量') hasPrefab = true; else hasInstall = true;
+    });
+    var cols = ['序号', '施工分类', '管线号', '支架号', '焊工号'];
+    if (hasInstall) cols.push('安装重量');
+    if (hasPrefab) cols.push('预制重量');
+    if (!hasInstall && !hasPrefab) cols.push('安装重量');  // 空明细兜底至少一列
+    return cols;
+}
 // 查看/导出取值：新字段优先，老报表「重量kg」按施工分类归入对应列
 function wrViewCell(row, c) {
     if (row[c] != null && String(row[c]).trim() !== '') return row[c];
@@ -6043,7 +6059,7 @@ function wrViewDetailHtml(rows) {
     ['weld', 'bracket', 'valve'].forEach(function (t) {
         var rs = rows.filter(function (x) { return (x.type || 'weld') === t; });
         if (!rs.length) return;
-        var cols = WR_VIEW_COLS[t];
+        var cols = t === 'bracket' ? wrBracketCols(rs) : WR_VIEW_COLS[t];
         html += '<div style="font-size:12px;font-weight:600;margin:8px 0 4px;color:var(--text-primary);">' + WR_VIEW_LABEL[t] + '（' + rs.length + ' 行）</div>';
         html += '<table style="border-collapse:collapse;font-size:12px;white-space:nowrap;"><thead><tr>';
         cols.forEach(function (c) {
@@ -6101,24 +6117,27 @@ function wrViewExport() {
     var peopleCols = ['管工', '焊工', '普工'];
     var any = false;
     var sheets = types.map(function (cfg) {
-        var headers = cfg.cols.concat(peopleCols);
-        var rows = [];
-        var seq = 0;
+        var matched = [];
         wrViewData.forEach(function (r) {
             var rs = Array.isArray(r.rows) ? r.rows : [];
             rs.forEach(function (row) {
-                if ((row.type || 'weld') !== cfg.t) return;
-                any = true;
-                seq++;
-                rows.push(headers.map(function (c) {
-                    if (c === '序号') return String(seq);
-                    if (c === '管工') return r.fitter == null ? '' : String(r.fitter);
-                    if (c === '焊工') return r.welder == null ? '' : String(r.welder);
-                    if (c === '普工') return r.helper == null ? '' : String(r.helper);
-                    var v = wrViewCell(row, c);
-                    return v == null ? '' : String(v);
-                }));
+                if ((row.type || 'weld') === cfg.t) matched.push({ row: row, rec: r });
             });
+        });
+        var dataCols = cfg.t === 'bracket' ? wrBracketCols(matched.map(function (m) { return m.row; })) : cfg.cols;
+        var headers = dataCols.concat(peopleCols);
+        var rows = [];
+        matched.forEach(function (m, i) {
+            any = true;
+            var row = m.row, r = m.rec;
+            rows.push(headers.map(function (c) {
+                if (c === '序号') return String(i + 1);
+                if (c === '管工') return r.fitter == null ? '' : String(r.fitter);
+                if (c === '焊工') return r.welder == null ? '' : String(r.welder);
+                if (c === '普工') return r.helper == null ? '' : String(r.helper);
+                var v = wrViewCell(row, c);
+                return v == null ? '' : String(v);
+            }));
         });
         return { name: cfg.name, headers: headers, rows: rows };
     });
