@@ -164,11 +164,46 @@
         .wr-extra-del { float: right; color: var(--text-tertiary); cursor: pointer; font-size: calc(11px * var(--font-scale)); }
         .wr-input:focus { border-color: var(--green-primary); }
         .wr-input-wrap { position: relative; display: block; }
-        .wr-input-wrap .wr-input { padding-right: 16px; }
+        .wr-input-wrap .wr-input { padding-right: 17px; }
         .wr-pick-btn {
             position: absolute; right: 2px; top: 50%; transform: translateY(-50%);
             color: var(--green-primary); font-size: calc(13px * var(--font-scale));
             padding: 0 3px; cursor: pointer; line-height: 1;
+        }
+        .wr-input-wrap .wr-pick-btn {
+            right: 1px; width: 15px; height: 30px; padding: 0;
+            display: flex; align-items: center; justify-content: center;
+            background: transparent; border: none;
+            font-size: 0; box-sizing: border-box;
+        }
+        .wr-input-wrap .wr-pick-btn::after {
+            content: ''; width: 7px; height: 7px;
+            border-right: 2px solid var(--text-tertiary);
+            border-bottom: 2px solid var(--text-tertiary);
+            transform: translateY(-2px) rotate(45deg);
+        }
+        .wr-pick-arrow {
+            position: static; transform: none;
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 15px; height: 30px; padding: 0; margin-left: 6px;
+            background: transparent; border: none; font-size: 0;
+            box-sizing: border-box; vertical-align: middle; cursor: pointer;
+        }
+        .wr-pick-arrow::after {
+            content: ''; width: 7px; height: 7px;
+            border-right: 2px solid var(--text-tertiary);
+            border-bottom: 2px solid var(--text-tertiary);
+            transform: translateY(-2px) rotate(45deg);
+        }
+        .wr-empty {
+            border: 1px dashed var(--border-light); border-radius: 10px;
+            padding: 26px 12px; text-align: center;
+            color: var(--text-tertiary); font-size: calc(14px * var(--font-scale));
+            background: var(--bg-card);
+        }
+        .wr-empty-tip {
+            display: block; margin-top: 9px;
+            font-size: calc(12px * var(--font-scale)); opacity: .75;
         }
         .wr-tip { font-size: calc(11px * var(--font-scale)); color: var(--text-tertiary); margin-top: 7px; }
         .wr-summary { margin-top: 11px; padding: 9px 10px; border: 1px solid var(--green-primary); border-radius: 10px; background: var(--bg-hover); }
@@ -887,7 +922,7 @@
                     <div class="wr-add" onclick="wrAddRow('valve')">＋ 阀门</div>
                 </div>
                 <div class="wr-total-note">
-                    <label class="wr-label">总备注 <span class="wr-pick-btn" style="position:static;transform:none;margin-left:6px;" onclick="wrOpenNoteHist('total')">▾历史</span></label>
+                    <label class="wr-label">总备注 <span class="wr-pick-arrow" title="历史" onclick="wrOpenNoteHist('total')"></span></label>
                     <textarea id="wrTotalNote" class="wr-textarea" rows="2" placeholder="整张报表的备注"></textarea>
                 </div>
                 <button class="wr-upload" id="wrUpload" onclick="wrUpload()">上传报表</button>
@@ -1166,7 +1201,7 @@
             <button onclick="changeNoteUser()" style="margin-left:8px;padding:3px 10px;background:var(--bg-hover);border:1px solid var(--border-light);border-radius:4px;font-size:12px;cursor:pointer;">修改</button>
         </p>
         <textarea id="noteDialogInput" rows="4" placeholder="请输入支架位置信息..." style="min-height: 100px;"></textarea>
-        <div style="text-align:right;margin-top:4px;"><span class="wr-pick-btn" style="position:static;transform:none;" onclick="wrOpenNoteHist('bracket')">历史 ▾</span></div>
+        <div style="text-align:right;margin-top:4px;"><span class="wr-pick-arrow" title="历史" onclick="wrOpenNoteHist('bracket')"></span></div>
         <div style="display:flex;gap:10px;margin-top:16px;justify-content:flex-end;">
             <button onclick="closeNoteDialog()" style="padding:8px 18px;background:var(--bg-hover);border:none;border-radius:4px;font-size:14px;cursor:pointer;color:var(--text-primary);">取消</button>
             <button onclick="deleteNoteFromDialog()" style="padding:8px 18px;background:#ef4444;color:white;border:none;border-radius:4px;font-size:14px;cursor:pointer;">🗑️ 删除</button>
@@ -5380,7 +5415,7 @@ function wrOpenNoteHist(kind) {
 }
 var WR_FIELDS_WELD = ['管线号', '页码', '管段号', '焊口号', '管径', '壁厚', '焊接类型', '焊工号',
     '材料名称1', '材质1', '炉批号1', '材料名称2', '材质2', '炉批号2', '施工分类', '备注'];
-var WR_FIELDS_BRACKET = ['施工分类', '管线号', '支架号', '焊工号', '重量kg'];
+var WR_FIELDS_BRACKET = ['施工分类', '管线号', '支架号', '焊工号', '安装重量', '预制重量'];
 var WR_FIELDS_VALVE = ['管线号', '阀门位号'];
 var WR_HIST_FIELDS = { '备注': 1, '焊接类型': 1 };   // 备注、焊接类型记历史
 var WR_CAT_WELD = ['管道安装', '管道预制'];
@@ -5419,6 +5454,17 @@ function wrToday() {
 }
 function wrFieldsOf(type) {
     return type === 'bracket' ? WR_FIELDS_BRACKET : type === 'valve' ? WR_FIELDS_VALVE : WR_FIELDS_WELD;
+}
+// 支架重量按施工分类落到不同字段；老报表只有「重量kg」时按分类归入对应字段
+function wrWeightField(row) {
+    return (row && row['施工分类'] === '支架预制') ? '预制重量' : '安装重量';
+}
+function wrRowWeight(row) {
+    if (!row) return '';
+    var f = wrWeightField(row);
+    if (row[f] != null && String(row[f]).trim() !== '') return row[f];
+    if (row['重量kg'] != null) return row['重量kg'];   // 老报表兼容
+    return '';
 }
 function wrNewRow(type, seq) {
     type = type || 'weld';
@@ -5520,7 +5566,6 @@ function wrInit() {
     var dEl = document.getElementById('wrDate');
     if (dEl) dEl.value = wrToday();
     wrLoadedDate = wrToday();
-    if (!wrRows.length) wrRows.push(wrNewRow('weld', 1));
     wrRender();
     wrLoadDay(wrToday());   // 拉取当天已上传报表（若有则回填、按钮变修改并上传）
 }
@@ -5578,7 +5623,7 @@ function wrRender() {
             '<span style="margin-left:6px;">第 ' + (i + 1) + ' 行 · ' + typeLabel + '</span>' + del + '</div><div class="wr-card-inner">';
         if (row.type === 'bracket') {
             html += '<div class="wr-row-br1">' + wrCatHtml(i) + wrFieldHtml(i, '管线号') + '</div>';
-            html += '<div class="wr-row-br2">' + ['支架号', '焊工号', '重量kg']
+            html += '<div class="wr-row-br2">' + ['支架号', '焊工号', wrWeightField(row)]
                 .map(function (f) { return wrFieldHtml(i, f); }).join('') + '</div>';
         } else if (row.type === 'valve') {
             html += '<div class="wr-row-vl">' + ['管线号', '阀门位号']
@@ -5601,6 +5646,9 @@ function wrRender() {
         }
         html += '</div></div>';
     });
+    if (!wrRows.length) {
+        html = '<div class="wr-empty">请添加行<span class="wr-empty-tip">点下方 ＋焊口 / ＋支架 / ＋阀门</span></div>';
+    }
     box.innerHTML = html;
     var c = document.getElementById('wrCount');
     if (c) c.textContent = '共 ' + wrRows.length + ' 行';
@@ -5640,7 +5688,6 @@ function wrAddRow(type) {
 }
 function wrDelRow(i) {
     if (wrReadonly) return;
-    if (wrRows.length <= 1) { showToast('至少保留一行'); return; }
     wrRows.splice(i, 1);
     wrRows.forEach(function (r, k) { r['序号'] = String(k + 1); });
     wrRender();
@@ -5655,9 +5702,9 @@ function wrInch(od) {
 }
 function wrNum(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
 function wrFmt(n) { return (Math.round(n * 100) / 100).toString(); }
-function wrCalcSummary() {
-    var s = { '管道安装':0, '管道预制':0, '支架安装':0, '支架预制':0, '安装重量':0, '预制重量':0, '重量kg':0, '阀门':0, '小寸':0, '丢失重焊':0 };
-    wrRows.forEach(function (r) {
+function wrCalcSummary(rows) {
+    var s = { '管道安装':0, '管道预制':0, '支架安装':0, '支架预制':0, '安装重量':0, '预制重量':0, '阀门':0, '小寸':0, '丢失重焊':0 };
+    (rows || wrRows).forEach(function (r) {
         var t = r.type || 'weld';
         if (t === 'weld') {
             var cat = r['施工分类'] === '管道预制' ? '管道预制' : '管道安装';
@@ -5666,10 +5713,9 @@ function wrCalcSummary() {
             if (wrNum(r['管径']) < 60.3 && wrNum(r['管径']) > 0) s['小寸'] += inch;
             if (String(r['备注'] || '').indexOf('丢失重焊') !== -1) s['丢失重焊'] += inch;
         } else if (t === 'bracket') {
-            var kg = wrNum(r['重量kg']);
+            var kg = wrNum(wrRowWeight(r));
             if (r['施工分类'] === '支架预制') { s['支架预制'] += 1; s['预制重量'] += kg; }
             else { s['支架安装'] += 1; s['安装重量'] += kg; }
-            s['重量kg'] += kg;
         } else if (t === 'valve') {
             s['阀门'] += 1;
         }
@@ -5753,7 +5799,23 @@ function wrOpenPicker(field, rowIdx) {
     var p = wrPresetsFor(field, rowIdx);
     if (!p || !p.items.length) return;
     wrPickerCb = function (val) {
-        if (wrRows[rowIdx]) wrRows[rowIdx][field] = val;
+        var row = wrRows[rowIdx];
+        if (row) {
+            if (field === '施工分类' && row.type === 'bracket' && row['施工分类'] !== val) {
+                var oldF = wrWeightField(row);           // 切换前的重量字段
+                var w = row[oldF];
+                if ((w == null || String(w).trim() === '') && row['重量kg'] != null) w = row['重量kg'];
+                row['施工分类'] = val;
+                var newF = wrWeightField(row);           // 切换后的重量字段
+                if (newF !== oldF) {
+                    row[oldF] = '';
+                    row[newF] = w || '';
+                    delete row['重量kg'];
+                }
+            } else {
+                row[field] = val;
+            }
+        }
         if (field === '施工分类') {
             lsSet(WR_CAT_KEY, val);   // 记住上次选择（同类默认带出）
         }
@@ -5876,9 +5938,17 @@ function wrLoadDay(date) {
 var WR_VIEW_COLS = {
     weld: ['序号', '管线号', '页码', '管段号', '焊口号', '管径', '壁厚', '焊接类型', '焊工号',
         '材料名称1', '材质1', '炉批号1', '材料名称2', '材质2', '炉批号2', '施工分类', '备注'],
-    bracket: ['序号', '施工分类', '管线号', '支架号', '焊工号', '重量kg'],
+    bracket: ['序号', '施工分类', '管线号', '支架号', '焊工号', '安装重量', '预制重量'],
     valve: ['序号', '管线号', '阀门位号']
 };
+// 查看/导出取值：新字段优先，老报表「重量kg」按施工分类归入对应列
+function wrViewCell(row, c) {
+    if (row[c] != null && String(row[c]).trim() !== '') return row[c];
+    if ((c === '安装重量' || c === '预制重量') && row['重量kg'] != null && wrWeightField(row) === c) {
+        return row['重量kg'];
+    }
+    return '';
+}
 var WR_VIEW_LABEL = { weld: '焊口', bracket: '支架', valve: '阀门' };
 var wrViewData = [];
 var wrViewDate = '';
@@ -5950,8 +6020,13 @@ function wrViewLoad() {
 }
 function wrViewSummary(s) {
     if (!s || typeof s !== 'object') return '当天汇总：—';
+    // 老报表只有「重量kg」：归入安装重量，且不再单列显示
+    if (s['重量kg'] && !s['安装重量'] && !s['预制重量']) {
+        s = Object.assign({}, s);
+        s['安装重量'] = s['重量kg'];
+    }
     var keys = [['管道安装', '寸'], ['管道预制', '寸'], ['支架安装', '个'], ['支架预制', '个'],
-        ['安装重量', 'kg'], ['预制重量', 'kg'], ['重量kg', 'kg'], ['阀门', '个'], ['小寸', '寸'], ['丢失重焊', '寸']];
+        ['安装重量', 'kg'], ['预制重量', 'kg'], ['阀门', '个'], ['小寸', '寸'], ['丢失重焊', '寸']];
     var parts = [];
     keys.forEach(function (kv) {
         var v = Number(s[kv[0]]) || 0;
@@ -5978,7 +6053,7 @@ function wrViewDetailHtml(rows) {
         rs.forEach(function (row, i) {
             html += '<tr>';
             cols.forEach(function (c) {
-                var v = (c === '序号') ? (i + 1) : (row[c] == null ? '' : row[c]);
+                var v = (c === '序号') ? (i + 1) : wrViewCell(row, c);
                 html += '<td style="border:1px solid var(--border-light);padding:4px 8px;">' + wrEsc(v) + '</td>';
             });
             html += '</tr>';
@@ -6040,7 +6115,8 @@ function wrViewExport() {
                     if (c === '管工') return r.fitter == null ? '' : String(r.fitter);
                     if (c === '焊工') return r.welder == null ? '' : String(r.welder);
                     if (c === '普工') return r.helper == null ? '' : String(r.helper);
-                    return row[c] == null ? '' : String(row[c]);
+                    var v = wrViewCell(row, c);
+                    return v == null ? '' : String(v);
                 }));
             });
         });
@@ -6135,10 +6211,16 @@ function wrFillFromRecord(rec, readonly, noData) {    wrReadonly = readonly;
             var o = JSON.parse(JSON.stringify(r));
             o.type = o.type || 'weld';
             o['序号'] = String(i + 1);
+            if (o.type === 'bracket') {
+                var wf = wrWeightField(o);
+                if (o['重量kg'] != null && (o[wf] == null || String(o[wf]).trim() === '')) o[wf] = o['重量kg'];
+                if (o['安装重量'] == null) o['安装重量'] = '';
+                if (o['预制重量'] == null) o['预制重量'] = '';
+            }
             return o;
         });
     } else {
-        wrRows = [wrNewRow('weld', 1)];
+        wrRows = [];
     }
     var stored = lsGet(WR_PEOPLE_KEY, {}) || {};
     document.querySelectorAll('#subPageReport [data-person]').forEach(function (inp) {

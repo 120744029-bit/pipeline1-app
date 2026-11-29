@@ -1,8 +1,8 @@
 {
-  "version": "4.4.14",
-  "updateTime": "2026-11-28 14:09:00",
+  "version": "4.4.15",
+  "updateTime": "2026-11-29 12:34:00",
   "dataUpdateTime": "2026-11-28 16:35:28",
   "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-  "updateLog": "修复导出表格：改用原生文件流写入（Download 直存，无权限时存应用目录并自动打开），解决创建文件失败/点击无反应。",
-  "updatedAt": "2026-11-28 14:09"
+  "updateLog": "报工作量：默认空态请添加行、删行不拦截、历史下拉按钮统一；支架重量按施工分类存安装/预制重量，兼容老报表。",
+  "updatedAt": "2026-11-29 12:34"
 }
