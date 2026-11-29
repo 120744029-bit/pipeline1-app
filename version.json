@@ -1,8 +1,8 @@
 {
-  "version": "4.4.16",
-  "updateTime": "2026-11-29 13:01:00",
+  "version": "4.4.17",
+  "updateTime": "2026-11-29 14:46:00",
   "dataUpdateTime": "2026-11-28 16:35:28",
   "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-  "updateLog": "支架报表：导出/查看按当天实际施工分类只出对应重量列；焊口与支架施工分类记忆分开。",
-  "updatedAt": "2026-11-29 13:01"
+  "updateLog": "报工作量新增本地自动保存：意外退出不丢数据，加「保存草稿」按钮，未上传草稿持续提示。",
+  "updatedAt": "2026-11-29 14:46"
 }

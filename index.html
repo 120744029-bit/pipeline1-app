@@ -240,12 +240,20 @@
         .wr-textarea { width: 100%; box-sizing: border-box; font-size: calc(12px * var(--font-scale)); padding: 7px 8px; border: 1px solid var(--border-light); border-radius: 6px; outline: none; background: var(--bg-input); color: var(--text-primary); resize: vertical; }
         .wr-textarea:focus { border-color: var(--green-primary); }
         .wr-readonly-tip { font-size: calc(11px * var(--font-scale)); color: var(--text-tertiary); text-align: center; margin-top: 8px; }
+        .wr-action-row { display: flex; gap: 10px; margin-top: 12px; }
+        .wr-action-row > button { flex: 1; margin-top: 0; }
         .wr-upload {
             background: var(--green-primary); color: #fff; text-align: center; border: none;
             border-radius: 10px; padding: 12px; font-size: calc(14px * var(--font-scale)); font-weight: 600;
             width: 100%; margin-top: 12px; cursor: pointer;
         }
         .wr-upload:disabled { opacity: 0.5; }
+        .wr-draft-save {
+            background: var(--bg-input); color: var(--text-primary); text-align: center;
+            border: 1px solid var(--green-primary); border-radius: 10px; padding: 12px;
+            font-size: calc(14px * var(--font-scale)); font-weight: 600; cursor: pointer;
+        }
+        .wr-draft-tip { font-size: calc(11px * var(--font-scale)); color: var(--green-primary); text-align: center; margin-top: 8px; }
         .wr-picker-mask {
             position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 10000; display: none;
             align-items: flex-end;
@@ -925,7 +933,11 @@
                     <label class="wr-label">总备注 <span class="wr-pick-arrow" title="历史" onclick="wrOpenNoteHist('total')"></span></label>
                     <textarea id="wrTotalNote" class="wr-textarea" rows="2" placeholder="整张报表的备注"></textarea>
                 </div>
-                <button class="wr-upload" id="wrUpload" onclick="wrUpload()">上传报表</button>
+                <div class="wr-action-row">
+                    <button class="wr-draft-save" id="wrSaveDraft" onclick="wrSaveDraft()">💾 保存草稿</button>
+                    <button class="wr-upload" id="wrUpload" onclick="wrUpload()">上传报表</button>
+                </div>
+                <div class="wr-draft-tip" id="wrDraftTip" style="display:none;"></div>
                 <div class="wr-readonly-tip" id="wrReadonlyTip" style="display:none;">历史报表只读，不可修改。切换回今天可继续填报。</div>
             </div>
         </div>
@@ -5388,6 +5400,11 @@ var WR_TOTALNOTE_KEY = 'pd.weldReport.totalNote.v1';
 var WR_LASTHASH_KEY = 'pd.weldReport.lastHash.v1'; // 当天已上传内容指纹，用于查重/按钮文案
 var WR_TOTAL_HIST_KEY = 'pd.weldReport.totalNoteHist.v1';
 var WR_BRACKET_NOTE_HIST_KEY = 'pd.bracketNote.hist.v1';
+// 本地草稿：意外退出不丢。存整包（行/人员/总备注/区域/时间），用 plus.storage 不受 localStorage 额度限制。
+var WR_DRAFT_PREFIX = 'pd.weldReport.draft.v1.';   // + 日期 = 某天草稿
+var WR_DRAFT_SAVE_MS = 400;                        // 编辑防抖落盘间隔
+var wrDraftTimer = null;
+var wrDraftLastSaved = 0;
 function wrSaveNoteHist(kind, val) {
     val = String(val || '').trim();
     if (!val) return;
@@ -5452,6 +5469,55 @@ function wrSaveHistory(field, val) {
 function wrToday() {
     var d = new Date();
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
+// ---------- 本地草稿：意外退出不丢 ----------
+function wrDraftKey(date) { return WR_DRAFT_PREFIX + (date || wrLoadedDate || wrToday()); }
+function wrDraftGet(date) {
+    var d = tailStoreGet(wrDraftKey(date), null);
+    return (d && typeof d === 'object' && Array.isArray(d.rows)) ? d : null;
+}
+// 收集当前编辑区整包数据（行 + 人员 + 总备注 + 区域 + 登录人）
+function wrDraftCollect() {
+    var people = {};
+    document.querySelectorAll('#subPageReport [data-person]').forEach(function (inp) {
+        var k = inp.getAttribute('data-person');
+        if (k !== 'fitter') people[k] = inp.value.trim();
+    });
+    var w = wrGetPersonArr('welder'), h = wrGetPersonArr('helper');
+    if (w.length) people.welder = w;
+    if (h.length) people.helper = h;
+    var tn = document.getElementById('wrTotalNote');
+    return {
+        date: wrLoadedDate || wrToday(),
+        rows: JSON.parse(JSON.stringify(wrRows)),
+        people: people,
+        totalNote: tn ? tn.value : '',
+        submitter: wrLoginName(),
+        savedAt: Date.now()
+    };
+}
+// 立即落盘（不走防抖）
+function wrDraftSaveNow() {
+    if (wrReadonly) return false;              // 历史只读不写草稿
+    if (wrDraftTimer) { clearTimeout(wrDraftTimer); wrDraftTimer = null; }
+    var d = wrDraftCollect();
+    // 空表不算草稿：全空行且无备注/人员时删掉旧草稿，避免恢复出空壳
+    var hasContent = d.rows.length || String(d.totalNote).trim() ||
+        Object.keys(d.people).some(function (k) { return String(d.people[k] || '').trim(); });
+    if (!hasContent) {
+        try { if (hasPlusStorage()) plus.storage.removeItem(wrDraftKey(d.date)); else localStorage.removeItem(wrDraftKey(d.date)); } catch (e) {}
+        wrRefreshDraftTip();
+        return false;
+    }
+    var ok = tailStoreSet(wrDraftKey(d.date), d);
+    if (ok) { wrDraftLastSaved = d.savedAt; wrRefreshDraftTip(); }
+    return ok;
+}
+// 防抖落盘：每次编辑都调，短时间连续输入只写一次
+function wrDraftSchedule() {
+    if (wrReadonly) return;
+    if (wrDraftTimer) clearTimeout(wrDraftTimer);
+    wrDraftTimer = setTimeout(function () { wrDraftTimer = null; wrDraftSaveNow(); }, WR_DRAFT_SAVE_MS);
 }
 function wrFieldsOf(type) {
     return type === 'bracket' ? WR_FIELDS_BRACKET : type === 'valve' ? WR_FIELDS_VALVE : WR_FIELDS_WELD;
@@ -5563,7 +5629,16 @@ function wrInit() {
         inp.addEventListener('change', wrSavePeople);
     });
     var tn = document.getElementById('wrTotalNote');
-    if (tn) tn.value = '';
+    if (tn) {
+        tn.value = '';
+        tn.addEventListener('input', wrDraftSchedule);   // 总备注边输边存
+    }
+    // 意外退出兜底：切后台/关页面/失焦时立刻把草稿落盘（不等防抖）
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') wrDraftSaveNow();
+    });
+    window.addEventListener('pagehide', wrDraftSaveNow);
+    window.addEventListener('beforeunload', wrDraftSaveNow);
     var dEl = document.getElementById('wrDate');
     if (dEl) dEl.value = wrToday();
     wrLoadedDate = wrToday();
@@ -5586,6 +5661,7 @@ function wrSavePeople() {
     if (h.length) p.helper = h;
     lsSet(WR_PEOPLE_KEY, p);
     wrRenderSummary();
+    wrDraftSchedule();
 }
 function wrEsc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -5669,6 +5745,7 @@ function wrSetNote(i, val) {
     wrRows[i]['备注'] = val;
     wrSaveHistory('备注', val);
     wrRender();
+    wrDraftSchedule();
 }
 function wrOnChange(i, field, val) {
     if (wrReadonly || !wrRows[i]) return;
@@ -5680,18 +5757,21 @@ function wrOnChange(i, field, val) {
         wrRender();
     }
     wrRenderSummary();
+    wrDraftSchedule();
 }
-function wrOnBlur(field, val) { if (!wrReadonly) wrSaveHistory(field, val); }
+function wrOnBlur(field, val) { if (!wrReadonly) { wrSaveHistory(field, val); wrDraftSchedule(); } }
 function wrAddRow(type) {
     if (wrReadonly) return;
     wrRows.push(wrNewRow(type || 'weld', wrRows.length + 1));
     wrRender();
+    wrDraftSchedule();
 }
 function wrDelRow(i) {
     if (wrReadonly) return;
     wrRows.splice(i, 1);
     wrRows.forEach(function (r, k) { r['序号'] = String(k + 1); });
     wrRender();
+    wrDraftSchedule();
 }
 // ============ 当天汇总 ============
 function wrInch(od) {
@@ -5830,6 +5910,7 @@ function wrOpenPicker(field, rowIdx) {
             if (cands && w && cands.indexOf(w) === -1 && wrRows[rowIdx]) wrRows[rowIdx]['壁厚'] = '';
         }
         wrRender();
+        wrDraftSchedule();
     };
     document.getElementById('wrPickerTitle').textContent = p.title;
     var list = document.getElementById('wrPickerList');
@@ -5873,10 +5954,42 @@ function wrHash(o) {
 }
 function wrSetUploadBtn() {
     var btn = document.getElementById('wrUpload');
+    var saveBtn = document.getElementById('wrSaveDraft');
+    if (saveBtn) saveBtn.style.display = wrReadonly ? 'none' : '';
     if (!btn || wrReadonly) return;
     var key = WR_LASTHASH_KEY + '.' + (wrLoadedDate || wrToday());
     var had = !!lsGet(key, '');
     btn.textContent = had ? '修改并上传' : '上传报表';
+    wrRefreshDraftTip();
+}
+// 草稿状态提示：只要当天有未上传草稿就常驻显示，直到上传成功清掉草稿
+function wrRefreshDraftTip() {
+    var tip = document.getElementById('wrDraftTip');
+    if (!tip) return;
+    if (wrReadonly) { tip.style.display = 'none'; return; }
+    var d = wrDraftGet(wrLoadedDate || wrToday());
+    if (!d) { tip.style.display = 'none'; return; }
+    var t = d.savedAt ? new Date(d.savedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
+    // 草稿存在 == 有改动未上传（上传成功会清草稿），持续提醒
+    tip.textContent = '⚠️ 修改未上传 · 已存本地' + (t ? ' ' + t : '') + ' · 请点「上传报表」，意外退出不丢';
+    tip.style.display = '';
+}
+// 手动保存草稿：只写本地，不上传（联网上传仍靠点「上传报表」）
+function wrSaveDraft() {
+    if (wrReadonly) { showToast('历史报表只读，无需保存'); return; }
+    var hasRows = wrRows.some(function (r) {
+        return wrFieldsOf(r.type || 'weld').some(function (f) { return String(r[f] || '').trim(); });
+    });
+    var tn = document.getElementById('wrTotalNote');
+    var hasNote = tn && String(tn.value).trim();
+    if (!hasRows && !hasNote) { showToast('还没有填写内容，无可保存'); return; }
+    var ok = wrDraftSaveNow();
+    if (ok) {
+        wrRefreshDraftTip();
+        showToast('✅ 已保存到本地（未上传）· 意外退出不丢');
+    } else {
+        showToast('❌ 本地保存失败，请重试');
+    }
 }
 function wrUpload() {
     if (wrReadonly) { showToast('历史报表只读，不可修改'); return; }
@@ -5896,6 +6009,8 @@ function wrUpload() {
         if (res && res.success) {
             lsSet(key, hash);          // 记住指纹：按钮变「修改并上传」+ 查重
             lsSet(WR_TOTALNOTE_KEY, p.totalNote); wrSaveNoteHist('total', p.totalNote);
+            // 上传成功：服务器已有权威数据，清掉当天草稿，避免下次恢复旧内容
+            try { if (hasPlusStorage()) plus.storage.removeItem(wrDraftKey(p.report_date)); else localStorage.removeItem(wrDraftKey(p.report_date)); } catch (e) {}
             wrSetUploadBtn();
             showToast('✅ 已' + (res.updated ? '更新' : '上传') + ' ' + p.rows.length + ' 行，后台可查看');
         } else {
@@ -5920,6 +6035,25 @@ function wrLoadDay(date) {
     var tip = document.getElementById('wrPeopleTip');
     if (tip) tip.textContent = wrReadonly ? '历史报表只读查看' : '管工取登录账号，不可修改';
     var isHist = wrReadonly;
+    // 草稿优先：当天有本地草稿就先恢复，避免意外退出/未上传的内容被服务器数据冲掉
+    if (!isHist) {
+        var draft = wrDraftGet(date);
+        if (draft) {
+            var rec = {
+                rows: draft.rows,
+                area: (draft.people || {}).area || '',
+                fitter: draft.submitter || wrLoginName(),
+                welder: (draft.people || {}).welder || [],
+                helper: (draft.people || {}).helper || [],
+                totalNote: draft.totalNote || ''
+            };
+            wrFillFromRecord(rec, false);
+            wrSetUploadBtn();
+            var t = draft.savedAt ? new Date(draft.savedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
+            showToast('已恢复本地草稿' + (t ? '（' + t + '）' : '') + '，未上传内容已找回');
+            return;
+        }
+    }
     var who = wrLoginName();
     var url = isHist
         ? BASE + '/weldReports.json'
@@ -5932,6 +6066,24 @@ function wrLoadDay(date) {
         else if (isHist) wrFillFromRecord(null, true, true);   // 历史日期本人无报表
         else { wrFillFromRecord(null, false); wrSetUploadBtn(); }  // 今天无报表→空白可填
     }).catch(function () {
+        // 断网/请求失败：若本地有草稿仍优先恢复，绝不因拉取失败清空用户录入
+        if (!isHist) {
+            var draft = wrDraftGet(date);
+            if (draft) {
+                var rec2 = {
+                    rows: draft.rows,
+                    area: (draft.people || {}).area || '',
+                    fitter: draft.submitter || wrLoginName(),
+                    welder: (draft.people || {}).welder || [],
+                    helper: (draft.people || {}).helper || [],
+                    totalNote: draft.totalNote || ''
+                };
+                wrFillFromRecord(rec2, false);
+                wrSetUploadBtn();
+                showToast('网络不可用，已恢复本地草稿（未上传）');
+                return;
+            }
+        }
         wrFillFromRecord(null, isHist, true);
         if (!isHist) wrSetUploadBtn();
     });
