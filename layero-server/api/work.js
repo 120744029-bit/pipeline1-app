@@ -354,8 +354,9 @@ export async function handler(req, res) {
       const role = _role(req);
       if (!role) return res.status(403).json({ success: false, message: '报工作量需要登录账号' });
       const { report_date, area, fitter, welder, helper, submitter, totalNote, rows, summary } = req.body || {};
-      if (!report_date || !Array.isArray(rows) || !rows.length) {
-        return res.status(400).json({ error: 'report_date and rows required' });
+      // 明细或总备注至少有一项即可（干了别的活只填备注也能上传）
+      if (!report_date || !Array.isArray(rows) || (!rows.length && !String(totalNote || '').trim())) {
+        return res.status(400).json({ error: 'report_date and rows/totalNote required' });
       }
       await sql`
         CREATE TABLE IF NOT EXISTS weld_reports (

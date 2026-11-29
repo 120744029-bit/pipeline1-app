@@ -205,6 +205,10 @@
             display: block; margin-top: 9px;
             font-size: calc(12px * var(--font-scale)); opacity: .75;
         }
+        .wr-empty-note {
+            display: block; margin-top: 8px;
+            font-size: calc(11px * var(--font-scale)); opacity: .65; color: var(--green-primary);
+        }
         .wr-tip { font-size: calc(11px * var(--font-scale)); color: var(--text-tertiary); margin-top: 7px; }
         .wr-summary { margin-top: 11px; padding: 9px 10px; border: 1px solid var(--green-primary); border-radius: 10px; background: var(--bg-hover); }
         .wr-summary-title { font-size: calc(13px * var(--font-scale)); font-weight: 600; color: var(--text-primary); margin-bottom: 7px; }
@@ -5403,6 +5407,7 @@ var WR_BRACKET_NOTE_HIST_KEY = 'pd.bracketNote.hist.v1';
 // 本地草稿：意外退出不丢。存整包（行/人员/总备注/区域/时间），用 plus.storage 不受 localStorage 额度限制。
 var WR_DRAFT_PREFIX = 'pd.weldReport.draft.v1.';   // + 日期 = 某天草稿
 var WR_DRAFT_SAVE_MS = 400;                        // 编辑防抖落盘间隔
+var WR_BASEHASH_PREFIX = 'pd.weldReport.baseHash.v1.'; // 当天基线指纹（服务器/已上传内容），用于判断是否真有改动
 var wrDraftTimer = null;
 var wrDraftLastSaved = 0;
 function wrSaveNoteHist(kind, val) {
@@ -5443,6 +5448,29 @@ var WR_NOTE_PRESETS = ['丢失重焊', '增加口', '图纸变更', '碰头无�
 var WR_OD_INCH = {'21.3':0.5,'26.7':0.75,'33.4':1,'42.2':1.25,'48.3':1.5,'60.3':2,'73':2.5,'88.9':3,
     '101.6':3.5,'114.3':4,'141.3':5,'168.3':6,'219.1':8,'273':10,'323.8':12,'355.6':14,'406.4':16,
     '457.2':18,'508':20,'559':22,'609.6':24,'660':26,'711.2':28,'762':30,'813':32,'864':34,'914':36,'965':38,'1016':40};
+// 外径 → DN（读壁厚库 scheduleData 的「外径」字段反查）
+function wrDnOf(od) {
+    if (!od || !scheduleData) return '';
+    var k = String(od);
+    for (var dn in scheduleData) {
+        var v = scheduleData[dn];
+        if (v && String(v['外径']) === k) return dn;
+    }
+    return '';
+}
+// 壁厚 → 代码（同一个壁厚对应多个代码时全部列出，查不到留空）
+function wrWallCodes(od, wall) {
+    if (!od || !wall || !scheduleData) return '';
+    var dn = wrDnOf(od);
+    var item = dn && scheduleData[dn];
+    if (!item) return '';
+    var w = String(wall), codes = [];
+    for (var code in item) {
+        if (code === '外径') continue;
+        if (String(item[code]) === w && codes.indexOf(code) === -1) codes.push(code);
+    }
+    return codes.join('/');
+}
 var wrHistory = null;
 var wrRows = [];
 var wrInited = false;
@@ -5724,7 +5752,8 @@ function wrRender() {
         html += '</div></div>';
     });
     if (!wrRows.length) {
-        html = '<div class="wr-empty">请添加行<span class="wr-empty-tip">点下方 ＋焊口 / ＋支架 / ＋阀门</span></div>';
+        html = '<div class="wr-empty">请添加行<span class="wr-empty-tip">点下方 ＋焊口 / ＋支架 / ＋阀门</span>' +
+            '<span class="wr-empty-note">无工作量或干的其他活，直接填总备注即可</span></div>';
     }
     box.innerHTML = html;
     var c = document.getElementById('wrCount');
@@ -5856,13 +5885,17 @@ function wrPresetsFor(field, rowIdx) {
     }
     if (!P) return null;
     if (field === '管径') {
-        return { title: '选择外径', items: (P.ods || []).map(function (o) { return { v: o.od, cn: '' }; }) };
+        return { title: '选择外径', items: (P.ods || []).map(function (o) {
+            return { v: o.od, cn: wrDnOf(o.od) };
+        }) };
     }
     if (field === '壁厚') {
         var od = wrRows[rowIdx] ? (wrRows[rowIdx]['管径'] || '') : '';
         var cands = wrWallCands(od);
         if (!cands || !cands.length) return null;
-        return { title: '外径 ' + od + ' 的标准壁厚', items: cands.map(function (v) { return { v: v, cn: '' }; }) };
+        return { title: '外径 ' + od + ' 的标准壁厚', items: cands.map(function (v) {
+            return { v: v, cn: wrWallCodes(od, v) };
+        }) };
     }
     if (field === '材料名称1' || field === '材料名称2') {
         return { title: '选择' + field, items: (P.materials || []).map(function (m) { return { v: m[0], cn: m[1] }; }) };
@@ -5952,6 +5985,53 @@ function wrHash(o) {
     for (var i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; }
     return String(h);
 }
+// 内容指纹：只比明细行 + 人员 + 总备注，忽略提交人/日期/时间戳/序号。
+// 服务器记录、本地草稿、上传 payload 三种结构都归一化到同一套再比。
+function wrNormPeople(v) {
+    if (Array.isArray(v)) v = v.join('、');
+    return String(v || '').replace(/[,，]/g, '、').split('、')
+        .map(function (s) { return String(s).trim(); }).filter(Boolean).join('、');
+}
+function wrNormRows(rows) {
+    return (rows || []).map(function (r) {
+        var o = {};
+        Object.keys(r || {}).sort().forEach(function (k) {
+            if (k === '序号' || k === 'type') return;
+            var v = r[k];
+            if (v != null && String(v).trim() !== '') o[k] = v;
+        });
+        // 老报表「重量kg」回填后会迁移到安装/预制重量，两边归一化避免误报改动
+        if (o['重量kg'] != null) {
+            var wf = (r && r['施工分类'] === '支架预制') ? '预制重量' : '安装重量';
+            if (o[wf] == null) o[wf] = o['重量kg'];
+            delete o['重量kg'];
+        }
+        // 迁移后新增的 key 会排在末尾，按 key 重排一次保证指纹稳定
+        var sorted = {};
+        Object.keys(o).sort().forEach(function (k) { sorted[k] = o[k]; });
+        return sorted;
+    }).filter(function (o) { return Object.keys(o).length > 0; });
+}
+function wrContentFingerprint(rows, area, welder, helper, totalNote) {
+    return wrHash({
+        rows: wrNormRows(rows),
+        area: String(area || '').trim(),
+        welder: wrNormPeople(welder),
+        helper: wrNormPeople(helper),
+        totalNote: String(totalNote || '').trim()
+    });
+}
+// 草稿内容指纹（草稿结构）
+function wrDraftFingerprint(d) {
+    if (!d) return '';
+    var p = d.people || {};
+    return wrContentFingerprint(d.rows, p.area, p.welder, p.helper, d.totalNote);
+}
+// 记录基线：服务器报表 / 刚上传成功时的内容指纹
+function wrSetBaseHash(date, rows, area, welder, helper, totalNote) {
+    lsSet(WR_BASEHASH_PREFIX + (date || wrLoadedDate || wrToday()),
+        wrContentFingerprint(rows, area, welder, helper, totalNote));
+}
 function wrSetUploadBtn() {
     var btn = document.getElementById('wrUpload');
     var saveBtn = document.getElementById('wrSaveDraft');
@@ -5962,15 +6042,18 @@ function wrSetUploadBtn() {
     btn.textContent = had ? '修改并上传' : '上传报表';
     wrRefreshDraftTip();
 }
-// 草稿状态提示：只要当天有未上传草稿就常驻显示，直到上传成功清掉草稿
+// 草稿状态提示：只有当本地内容和动态库（基线）不一致时才提醒；
+// 保存的和服务器一样（或刚上传成功）就不提示，避免一直挂着假警报。
 function wrRefreshDraftTip() {
     var tip = document.getElementById('wrDraftTip');
     if (!tip) return;
     if (wrReadonly) { tip.style.display = 'none'; return; }
-    var d = wrDraftGet(wrLoadedDate || wrToday());
+    var date = wrLoadedDate || wrToday();
+    var d = wrDraftGet(date);
     if (!d) { tip.style.display = 'none'; return; }
+    var base = lsGet(WR_BASEHASH_PREFIX + date, '');
+    if (base && base === wrDraftFingerprint(d)) { tip.style.display = 'none'; return; }
     var t = d.savedAt ? new Date(d.savedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
-    // 草稿存在 == 有改动未上传（上传成功会清草稿），持续提醒
     tip.textContent = '⚠️ 修改未上传 · 已存本地' + (t ? ' ' + t : '') + ' · 请点「上传报表」，意外退出不丢';
     tip.style.display = '';
 }
@@ -5997,7 +6080,7 @@ function wrUpload() {
     var btn = document.getElementById('wrUpload');
     var p = wrPayload();
     if (!p.area) { showToast('请填写施工区域'); return; }
-    if (!p.rows.length) { showToast('请先填写至少一行明细'); return; }
+    if (!p.rows.length && !p.totalNote) { showToast('请填写明细或总备注'); return; }
     var key = WR_LASTHASH_KEY + '.' + p.report_date;
     var hash = wrHash(p);
     if (lsGet(key, '') === hash) { showToast('内容未变化，无需重复上传'); return; }
@@ -6009,7 +6092,8 @@ function wrUpload() {
         if (res && res.success) {
             lsSet(key, hash);          // 记住指纹：按钮变「修改并上传」+ 查重
             lsSet(WR_TOTALNOTE_KEY, p.totalNote); wrSaveNoteHist('total', p.totalNote);
-            // 上传成功：服务器已有权威数据，清掉当天草稿，避免下次恢复旧内容
+            // 上传成功：服务器已有权威数据，清掉当天草稿，并把刚上传的内容记为基线
+            wrSetBaseHash(p.report_date, p.rows, p.area, p.welder, p.helper, p.totalNote);
             try { if (hasPlusStorage()) plus.storage.removeItem(wrDraftKey(p.report_date)); else localStorage.removeItem(wrDraftKey(p.report_date)); } catch (e) {}
             wrSetUploadBtn();
             showToast('✅ 已' + (res.updated ? '更新' : '上传') + ' ' + p.rows.length + ' 行，后台可查看');
@@ -6062,9 +6146,19 @@ function wrLoadDay(date) {
         var day = isHist ? (((res || {}).days || {})[date] || []) : ((res && res.data) || []);
         if (!Array.isArray(day)) day = [];
         var rec = day.filter(function (x) { return (x.submitter || '') === who; })[0] || null;
-        if (rec) wrFillFromRecord(rec, isHist);
+        if (rec) {
+            // 服务器已有本人报表：把它记为基线，之后本地改动才能被识别为「未上传」
+            if (!isHist) wrSetBaseHash(date, rec.rows || [], rec.area, rec.welder, rec.helper,
+                rec.total_note != null ? rec.total_note : rec.totalNote);
+            wrFillFromRecord(rec, isHist);
+            if (!isHist) wrSetUploadBtn();
+        }
         else if (isHist) wrFillFromRecord(null, true, true);   // 历史日期本人无报表
-        else { wrFillFromRecord(null, false); wrSetUploadBtn(); }  // 今天无报表→空白可填
+        else {
+            // 今天服务器无报表：空内容记为基线（只填了备注的草稿会正确判为有改动）
+            wrSetBaseHash(date, [], '', '', '', '');
+            wrFillFromRecord(null, false); wrSetUploadBtn();
+        }  // 今天无报表→空白可填
     }).catch(function () {
         // 断网/请求失败：若本地有草稿仍优先恢复，绝不因拉取失败清空用户录入
         if (!isHist) {
