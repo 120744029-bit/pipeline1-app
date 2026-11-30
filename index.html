@@ -5425,7 +5425,7 @@ var WR_FIELDS_WELD = ['管线号', '页码', '管段号', '焊口号', '管径',
     '材料名称1', '材质1', '炉批号1', '材料名称2', '材质2', '炉批号2', '施工分类', '备注'];
 var WR_FIELDS_BRACKET = ['施工分类', '管线号', '支架号', '焊工号', '安装重量', '预制重量'];
 var WR_FIELDS_VALVE = ['管线号', '阀门位号'];
-var WR_HIST_FIELDS = { '备注': 1, '焊接类型': 1 };   // 备注、焊接类型记历史
+var WR_NOHIST = { '管径': 1, '壁厚': 1, '序号': 1 };   // 明细行除这三项（有固定预设）外全部记历史
 var WR_CAT_WELD = ['管道安装', '管道预制'];
 var WR_CAT_BRACKET = ['支架安装', '支架预制'];
 var WR_NOTE_PRESETS = ['丢失重焊', '增加口', '图纸变更', '碰头无焊口'];
@@ -5466,11 +5466,21 @@ var wrLoadedDate = '';    // 当前查看日期
 function wrLoadHistory() {
     if (wrHistory) return wrHistory;
     wrHistory = lsGet(WR_HIST_KEY, {}) || {};
+    // 旧历史里的小写字母统一转大写（去重合项）
+    Object.keys(wrHistory).forEach(function (f) {
+        if (!Array.isArray(wrHistory[f])) return;
+        var seen = {}, out = [];
+        wrHistory[f].forEach(function (v) {
+            var u = String(v || '').toUpperCase();
+            if (u && !seen[u]) { seen[u] = 1; out.push(u); }
+        });
+        wrHistory[f] = out.slice(0, 30);
+    });
     return wrHistory;
 }
 function wrSaveHistory(field, val) {
-    val = String(val || '').trim();
-    if (!val || !WR_HIST_FIELDS[field]) return;
+    val = String(val || '').trim().toUpperCase();
+    if (!val || WR_NOHIST[field]) return;
     var h = wrLoadHistory();
     var arr = h[field] || [];
     arr = arr.filter(function (x) { return x !== val; });
@@ -5691,7 +5701,7 @@ function wrFieldHtml(rowIdx, field, cls) {
     return '<div class="wr-field' + (cls ? ' ' + cls : '') + '">' +
         '<label class="wr-label">' + field + '</label>' +
         '<span class="wr-input-wrap"><input class="wr-input" data-row="' + rowIdx + '" data-field="' + field +
-        '" value="' + wrEsc(v) + '" onchange="wrOnChange(' + rowIdx + ',\'' + field + '\',this.value)" ' +
+        '" value="' + wrEsc(v) + '" oninput="this.value=this.value.toUpperCase()" onchange="wrOnChange(' + rowIdx + ',\'' + field + '\',this.value)" ' +
         'onblur="wrOnBlur(\'' + field + '\',this.value)"' + ro + kbAttr + '>' + btn + '</span></div>';
 }
 // 施工分类：只能选，记住上次；用 input readonly + picker
@@ -5763,6 +5773,7 @@ function wrSetNote(i, val) {
 }
 function wrOnChange(i, field, val) {
     if (wrReadonly || !wrRows[i]) return;
+    val = String(val || '').toUpperCase();   // 明细行字母强制大写
     wrRows[i][field] = val;
     if (field === '管径') {
         var cands = wrWallCands(val);
@@ -5773,7 +5784,7 @@ function wrOnChange(i, field, val) {
     wrRenderSummary();
     wrDraftSchedule();
 }
-function wrOnBlur(field, val) { if (!wrReadonly) { wrSaveHistory(field, val); wrDraftSchedule(); } }
+function wrOnBlur(field, val) { if (!wrReadonly) { wrSaveHistory(field, String(val || '').toUpperCase()); wrDraftSchedule(); } }
 function wrAddRow(type) {
     if (wrReadonly) return;
     wrRows.push(wrNewRow(type || 'weld', wrRows.length + 1));
@@ -5861,7 +5872,7 @@ function wrPresetsFor(field, rowIdx) {
         return { title: '备注（预设 + 历史）', items: items };
     }
     if (field === '焊接类型') {
-        var items = [{ v: '全氩', cn: '' }, { v: '氩电', cn: '' }];
+        var items = [{ v: 'BW', cn: '' }, { v: 'SW', cn: '' }, { v: 'FW', cn: '' }];
         var h = wrLoadHistory();
         (h['焊接类型'] || []).forEach(function (v) {
             if (!items.some(function (x) { return x.v === v; })) items.push({ v: v, cn: '' });
