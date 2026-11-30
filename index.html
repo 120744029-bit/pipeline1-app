@@ -456,9 +456,10 @@
         .subitem-box select:focus { border-color: var(--green-primary); background: var(--bg-card); }
 
         /* ============ 统一快捷键盘浮层 ============ */
-        .pd-kb-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 10001; display: none; align-items: flex-end; }
+        /* 不全屏遮挡：容器透明且穿透点击，只有键盘本身接收触摸（像系统键盘，输入框可见可长按复制粘贴） */
+        .pd-kb-mask { position: fixed; inset: 0; background: transparent; z-index: 10001; display: none; align-items: flex-end; pointer-events: none; }
         .pd-kb-mask.show { display: flex; }
-        .pd-kb { width: 100%; background: var(--bg-card); border-radius: 16px 16px 0 0; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+        .pd-kb { width: 100%; background: var(--bg-card); border-radius: 16px 16px 0 0; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); pointer-events: auto; box-shadow: 0 -2px 12px rgba(0,0,0,0.18); }
         .pd-kb-head { display: flex; align-items: center; padding: 0 4px 10px; font-size: calc(13px * var(--font-scale)); color: var(--text-primary); font-weight: 600; }
         .pd-kb-head .pd-kb-close { margin-left: auto; color: var(--text-secondary); font-weight: 400; cursor: pointer; }
         .pd-kb-row { display: flex; gap: 4px; margin-bottom: 5px; }
@@ -3815,7 +3816,6 @@ function pdKbInit() {
     var mask = document.getElementById('pdKbMask');
     if (!mask) return;
     mask.addEventListener('click', function (e) {
-        if (e.target === mask) { pdKbClose(); return; }
         var b = e.target.closest('button');
         if (!b) return;
         if (b.getAttribute('data-kb-shift')) { pdKbLower = !pdKbLower; pdKbBuild(); return; }
@@ -5367,9 +5367,27 @@ function startApp() {
 //  启动判断：加超时兜底，确保 plus 已经注入再启动
 // ============================================================
 var __started = false;
+var __backAt = 0;   // 返回键双击退出：首次按键时间
+function __initBackKey() {
+    // 仅 APP 环境接管返回键：首次只提示不退出，2 秒内再按一次才退出
+    if (typeof plus === 'undefined' || !plus.key || !plus.key.addEventListener) return;
+    plus.key.addEventListener('backbutton', function () {
+        // 键盘浮层开着时，返回键先收键盘，不参与退出判断
+        var mask = document.getElementById('pdKbMask');
+        if (mask && mask.classList.contains('show')) { pdKbClose(); __backAt = 0; return; }
+        var now = Date.now();
+        if (now - __backAt < 2000) {
+            try { plus.runtime.quit(); } catch (e) { window.close(); }
+            return;
+        }
+        __backAt = now;
+        if (typeof showToast === 'function') showToast('再点一次返回键退出');
+    }, false);
+}
 function __startOnce() {
     if (__started) return;
     __started = true;
+    __initBackKey();
     bootstrap();
 }
 

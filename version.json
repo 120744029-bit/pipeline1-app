@@ -1,8 +1,8 @@
 {
-    "version": "4.4.18",
-    "updateTime": "2026-11-29 17:30:00",
+    "version": "4.4.19",
+    "updateTime": "2026-11-30 14:20:00",
     "dataUpdateTime": "2026-11-29 18:05:06",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "报工作量：只填总备注也能上传；外径/壁厚弹窗显示DN与壁厚代码；空态提示填备注；草稿与服务器一致时不再反复提示未上传。",
-    "updatedAt": "2026-11-29 17:30"
+    "updateLog": "自带键盘改为非全屏，输入框可见可长按复制粘贴；返回键防误触：首次只提示，2秒内再点才退出。",
+    "updatedAt": "2026-11-30 14:20"
 }
