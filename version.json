@@ -1,8 +1,8 @@
 {
-    "version": "4.4.19",
-    "updateTime": "2026-11-30 14:20:00",
+    "version": "4.4.20",
+    "updateTime": "2026-11-30 14:47:00",
     "dataUpdateTime": "2026-11-29 18:05:06",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "自带键盘改为非全屏，输入框可见可长按复制粘贴；返回键防误触：首次只提示，2秒内再点才退出。",
-    "updatedAt": "2026-11-30 14:20"
+    "updateLog": "去掉自定义键盘浮层，所有输入框统一用系统键盘（可长按复制粘贴）；管线查询页键盘改为常驻内联在输入框正下方。",
+    "updatedAt": "2026-11-30 14:47"
 }
