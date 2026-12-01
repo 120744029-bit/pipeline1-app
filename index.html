@@ -224,14 +224,14 @@
         .wr-card-del { margin-left: auto; color: var(--red-text); font-size: calc(11px * var(--font-scale)); cursor: pointer; }
         .wr-card-inner { padding: 10px; }
         .wr-seq { display: inline-block; background: var(--bg-hover); color: var(--text-secondary); border-radius: 4px; padding: 1px 6px; font-size: calc(11px * var(--font-scale)); font-weight: 400; }
-        .wr-row1 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.7fr) minmax(0,0.8fr) minmax(0,0.9fr); gap: 5px; margin-bottom: 10px; }
+        .wr-row1 { display: grid; grid-template-columns: 112px 106px minmax(0,1fr) minmax(0,1fr); gap: 5px; margin-bottom: 10px; }
         .wr-row7 { display: grid; grid-template-columns: 82px minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr); gap: 5px; }
         .wr-row3 { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border-light); }
         .wr-row3b { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 8px; }
         .wr-row-cat { display: grid; grid-template-columns: 96px minmax(0,1fr); gap: 5px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border-light); }
-        .wr-row-br1 { display: grid; grid-template-columns: 96px minmax(0,1fr) minmax(0,1.5fr); gap: 5px; }
+        .wr-row-br1 { display: grid; grid-template-columns: 96px 112px minmax(0,1fr); gap: 5px; }
         .wr-row-br2 { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(0,0.65fr) minmax(0,0.65fr) 68px; gap: 5px; margin-top: 9px; }
-        .wr-row-vl { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr); gap: 5px; }
+        .wr-row-vl { display: grid; grid-template-columns: 112px 106px minmax(0,1fr); gap: 5px; }
         .wr-row-vl2 { display: grid; grid-template-columns: 82px 82px minmax(0,1fr); gap: 5px; margin-top: 9px; }
         .wr-preset-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
         .wr-preset-tag { font-size: calc(11px * var(--font-scale)); color: var(--green-primary); border: 1px solid var(--green-primary); border-radius: 12px; padding: 2px 7px; cursor: pointer; white-space: nowrap; }
@@ -5970,7 +5970,7 @@ function wrPresetsFor(field, rowIdx) {
         var items = wrWithHistory('支架号', wrBracketsOf(row).map(function (v) { return { v: v, cn: '' }; }));
         return {
             title: (row && row['管线号']) ? (row['管线号'] + ' · 选择支架号') : '选择支架号（先选子项号+管线号）',
-            items: items, search: true,
+            items: items, search: true, pickOnly: true,
             tip: (!row || !row['子项号'] || !row['管线号']) ? '请先选子项号和管线号' : ''
         };
     }
@@ -5978,7 +5978,7 @@ function wrPresetsFor(field, rowIdx) {
         var items = wrWithHistory('阀门位号', wrValvesOf(row).map(function (v) { return { v: v, cn: '' }; }));
         return {
             title: (row && row['管线号']) ? (row['管线号'] + ' · 选择阀门位号') : '选择阀门位号（先选子项号+管线号）',
-            items: items, search: true,
+            items: items, search: true, pickOnly: true,
             tip: (!row || !row['子项号'] || !row['管线号']) ? '请先选子项号和管线号' : ''
         };
     }

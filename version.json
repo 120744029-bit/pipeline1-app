@@ -1,8 +1,8 @@
 {
-    "version": "4.4.23",
-    "updateTime": "2026-12-01 12:48:00",
+    "version": "4.4.24",
+    "updateTime": "2026-12-01 13:00:00",
     "dataUpdateTime": "2026-11-30 21:15:04",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "报表联动按图号取数：选子项号+输入管线号后，支架号/阀门位号按唯一图号显示下拉，跨区域同名管线号不再串图，排序按自然序号。",
-    "updatedAt": "2026-12-01 12:48"
+    "updateLog": "报工作量：子项号输入框加宽完整显示；支架号、阀门位号改为只能下拉选择、不能手输。",
+    "updatedAt": "2026-12-01 13:00"
 }
