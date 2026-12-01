@@ -239,7 +239,7 @@
         .wr-card-del { margin-left: auto; color: var(--red-text); font-size: calc(11px * var(--font-scale)); cursor: pointer; }
         .wr-card-inner { padding: 10px; }
         .wr-seq { display: inline-block; background: var(--bg-hover); color: var(--text-secondary); border-radius: 4px; padding: 1px 6px; font-size: calc(11px * var(--font-scale)); font-weight: 400; }
-        .wr-row1 { display: grid; grid-template-columns: 112px 106px minmax(0,1fr) minmax(0,1fr); gap: 5px; margin-bottom: 10px; }
+        .wr-row1 { display: grid; grid-template-columns: 112px 150px 60px minmax(0,1fr); gap: 5px; margin-bottom: 10px; }
         .wr-row7 { display: grid; grid-template-columns: 82px minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr); gap: 5px; }
         .wr-row3 { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border-light); }
         .wr-row3b { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 8px; }
@@ -5792,17 +5792,24 @@ function wrLineInput(i, el) {
     box.style.width = r.width + 'px';
     document.body.appendChild(box);
 }
+// 输入片段 → 唯一候选自动补全；多个候选提示点选；零候选报错。返回补全值或 null。
+function wrLineResolve(i, raw) {
+    var v = String(raw || '').trim().toUpperCase();
+    var row = wrRows[i];
+    if (!v || !row || wrReadonly || !String(row['子项号'] || '').trim()) return null;
+    var all = wrLineCandidates(i, '');
+    if (all.some(function (x) { return String(x).toUpperCase() === v; })) return null; // 已是完整管线号
+    var matched = wrLineCandidates(i, v);
+    if (matched.length === 1) return matched[0];
+    var now = Date.now();
+    if (now - wrLineTipAt > 800) {
+        wrLineTipAt = now;
+        showToast(matched.length > 1 ? '有多个匹配管线，请点选一个' : '管线号错误：当前子项号下没有此管线');
+    }
+    return null;
+}
 function wrLineBlur(i, el) {
-    setTimeout(function () {
-        wrLineClearSug();
-        if (wrReadonly || !wrRows[i] || !el) return;
-        var v = String(el.value || '').trim().toUpperCase();
-        if (!v) return;
-        var row = wrRows[i];
-        if (!String(row['子项号'] || '').trim()) return;
-        var ok = wrLineCandidates(i, '').some(function (x) { return String(x).toUpperCase() === v; });
-        if (!ok) showToast('管线号错误：当前子项号下没有此管线');
-    }, 180);
+    setTimeout(function () { wrLineClearSug(); }, 180);
 }
 function wrPickLine(i, val) {
     var row = wrRows[i];
@@ -5882,6 +5889,12 @@ function wrOnChange(i, field, val) {
     if (wrReadonly || !wrRows[i]) return;
     val = String(val || '').toUpperCase();   // 明细行字母强制大写
     var prev = wrRows[i][field];
+    // 管线号输入片段（如 0022）在 change 时就补全成完整管线号（如 552-MC-0022），
+    // 走同一路径清空下游，保证支架/阀门按完整管线号联动。
+    if (field === '管线号' && prev !== val) {
+        var resolved = wrLineResolve(i, val);
+        if (resolved) val = resolved;
+    }
     wrRows[i][field] = val;
     // 手动改子项号/管线号时，清空下游联动字段，避免选到不匹配的支架/阀门
     if (field === '子项号' && prev !== val) {
