@@ -195,6 +195,21 @@
             border-bottom: 2px solid var(--text-tertiary);
             transform: translateY(-2px) rotate(45deg);
         }
+        /* 管线号输入时的模糊候选（挂 body，避免被卡片裁切） */
+        .wr-line-sug {
+            position: fixed; z-index: 9999; max-height: 180px; overflow-y: auto;
+            background: var(--bg-card); border: 1px solid var(--green-primary); border-radius: 6px;
+            box-shadow: 0 6px 18px rgba(0,0,0,.22); box-sizing: border-box;
+        }
+        .wr-line-sug-item {
+            padding: 7px 8px; font-size: calc(12px * var(--font-scale));
+            color: var(--text-primary); cursor: pointer;
+        }
+        .wr-line-sug-item:active { background: var(--bg-hover); }
+        .wr-line-sug-empty {
+            padding: 7px 8px; font-size: calc(11px * var(--font-scale)); color: var(--text-tertiary);
+        }
+        .wr-card-warn { outline: 2px solid #e6a23c; outline-offset: -2px; }
         .wr-empty {
             border: 1px dashed var(--border-light); border-radius: 10px;
             padding: 26px 12px; text-align: center;
@@ -5426,7 +5441,10 @@ var WR_FIELDS_WELD = ['子项号', '管线号', '页码', '管段号', '焊口�
     '材料名称1', '材质1', '炉批号1', '材料名称2', '材质2', '炉批号2', '施工分类', '备注'];
 var WR_FIELDS_BRACKET = ['施工分类', '子项号', '管线号', '支架号', '焊工号', '安装重量', '预制重量', '备注状态'];
 var WR_FIELDS_VALVE = ['子项号', '管线号', '阀门位号', '焊口1', '焊口2', '阀门序列号'];
-var WR_NOHIST = { '管径': 1, '壁厚': 1, '序号': 1 };   // 明细行除这三项（有固定预设）外全部记历史
+// 不记历史的字段：管径/壁厚/序号有固定预设；其余为「只能选」或联动字段，
+// 候选完全由子项号/静态库决定，历史值会串数据，一律不写也不在下拉里合并。
+var WR_NOHIST = { '管径': 1, '壁厚': 1, '序号': 1, '子项号': 1, '管线号': 1,
+    '施工分类': 1, '支架号': 1, '阀门位号': 1, '备注状态': 1 };
 var WR_CAT_WELD = ['管道安装', '管道预制'];
 var WR_CAT_BRACKET = ['支架安装', '支架预制'];
 var WR_NOTE_PRESETS = ['丢失重焊', '增加口', '图纸变更', '碰头无焊口'];
@@ -5698,24 +5716,108 @@ function wrFieldHtml(rowIdx, field, cls) {
     var sel = wrPresetsFor(field, rowIdx);
     var pickOnly = !!(sel && sel.pickOnly);
     var ro = (wrReadonly || pickOnly) ? ' readonly' : '';
-    var kbAttr = '';
     var btn = (sel && !wrReadonly) ? '<span class="wr-pick-btn" onclick="wrOpenPicker(\'' + field + '\',' + rowIdx + ')">▾</span>' : '';
+    // 只能选的字段：点输入框和点 ▾ 走同一个下拉；管线号：先选子项号，输入即模糊列候选
+    var click = (!wrReadonly && pickOnly) ? ' onclick="wrOpenPicker(\'' + field + '\',' + rowIdx + ')"' : '';
     var upper = pickOnly ? '' : ' oninput="this.value=this.value.toUpperCase()"';
+    var blur = ' onblur="wrOnBlur(\'' + field + '\',this.value)"';
+    if (!wrReadonly && field === '管线号') {
+        click = ' onclick="wrLineFocus(' + rowIdx + ',this)" onfocus="wrLineFocus(' + rowIdx + ',this)"' +
+            ' oninput="this.value=this.value.toUpperCase();wrLineInput(' + rowIdx + ',this)"';
+        blur = ' onblur="wrLineBlur(' + rowIdx + ',this);wrOnBlur(\'' + field + '\',this.value)"';
+        upper = '';
+    }
     return '<div class="wr-field' + (cls ? ' ' + cls : '') + '">' +
         '<label class="wr-label">' + field + '</label>' +
         '<span class="wr-input-wrap"><input class="wr-input" data-row="' + rowIdx + '" data-field="' + field +
-        '" value="' + wrEsc(v) + '"' + upper + ' onchange="wrOnChange(' + rowIdx + ',\'' + field + '\',this.value)" ' +
-        'onblur="wrOnBlur(\'' + field + '\',this.value)"' + ro + kbAttr + '>' + btn + '</span></div>';
+        '" value="' + wrEsc(v) + '"' + upper + click + ' onchange="wrOnChange(' + rowIdx + ',\'' + field + '\',this.value)" ' +
+        blur + ro + '>' + btn + '</span></div>';
 }
-// 施工分类：只能选，记住上次；用 input readonly + picker
+// 施工分类：只能选（点输入框 / ▾ 都是同一个下拉）；新行默认沿用上次选的分类
 function wrCatHtml(rowIdx) {
     var row = wrRows[rowIdx];
     var v = row['施工分类'] || '';
+    var click = wrReadonly ? '' : ' onclick="wrOpenPicker(\'施工分类\',' + rowIdx + ')"';
     var btn = wrReadonly ? '' : '<span class="wr-pick-btn" onclick="wrOpenPicker(\'施工分类\',' + rowIdx + ')">▾</span>';
     return '<div class="wr-field"><label class="wr-label">施工分类</label>' +
-        '<span class="wr-input-wrap"><input class="wr-input" value="' + wrEsc(v) + '" readonly>' + btn + '</span></div>';
+        '<span class="wr-input-wrap"><input class="wr-input" value="' + wrEsc(v) + '" readonly' + click + '>' + btn + '</span></div>';
 }
+// ===== 管线号：必须先选子项号；输入即模糊列出该子项号下的真实管线 =====
+var wrLineTipAt = 0;
+function wrLineCandidates(i, q) {
+    var row = wrRows[i];
+    if (!row || wrReadonly) return [];
+    var si = String(row['子项号'] || '').trim();
+    if (!si) return [];
+    var all = wrLineNosOf(si);
+    q = String(q || '').trim().toUpperCase();
+    return q ? all.filter(function (v) { return String(v).toUpperCase().indexOf(q) !== -1; }) : all;
+}
+function wrLineClearSug() {
+    var old = document.querySelector('.wr-line-sug');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+}
+function wrLineFocus(i, el) {
+    if (wrReadonly || !wrRows[i] || !el) return;
+    var row = wrRows[i];
+    if (!String(row['子项号'] || '').trim()) {
+        el.blur();
+        var now = Date.now();
+        if (now - wrLineTipAt > 800) { wrLineTipAt = now; showToast('请先选择子项号'); }
+        wrLineClearSug();
+        return;
+    }
+    wrLineInput(i, el);
+}
+function wrLineInput(i, el) {
+    if (wrReadonly || !wrRows[i] || !el) return;
+    wrLineClearSug();
+    var row = wrRows[i];
+    if (!String(row['子项号'] || '').trim()) return;
+    var list = wrLineCandidates(i, el.value);
+    var box = document.createElement('div');
+    box.className = 'wr-line-sug';
+    if (!list.length) {
+        box.innerHTML = '<div class="wr-line-sug-empty">当前子项号下没有匹配的管线号</div>';
+    } else {
+        box.innerHTML = list.slice(0, 40).map(function (v) {
+            return '<div class="wr-line-sug-item" onmousedown="wrPickLine(' + i + ',\'' +
+                wrEsc(v).replace(/'/g, "\\'") + '\')">' + wrEsc(v) + '</div>';
+        }).join('') + (list.length > 40 ? '<div class="wr-line-sug-empty">仅显示前 40 项，可继续输入筛选</div>' : '');
+    }
+    // 浮层挂 body 上，避免被 .wr-card 的 overflow:hidden 裁掉
+    var r = el.getBoundingClientRect();
+    box.style.left = r.left + 'px';
+    box.style.top = (r.bottom + 2) + 'px';
+    box.style.width = r.width + 'px';
+    document.body.appendChild(box);
+}
+function wrLineBlur(i, el) {
+    setTimeout(function () {
+        wrLineClearSug();
+        if (wrReadonly || !wrRows[i] || !el) return;
+        var v = String(el.value || '').trim().toUpperCase();
+        if (!v) return;
+        var row = wrRows[i];
+        if (!String(row['子项号'] || '').trim()) return;
+        var ok = wrLineCandidates(i, '').some(function (x) { return String(x).toUpperCase() === v; });
+        if (!ok) showToast('管线号错误：当前子项号下没有此管线');
+    }, 180);
+}
+function wrPickLine(i, val) {
+    var row = wrRows[i];
+    if (wrReadonly || !row) return;
+    wrLineClearSug();
+    row['管线号'] = val;
+    row['支架号'] = ''; row['阀门位号'] = '';
+    row['焊口1'] = ''; row['焊口2'] = ''; row['阀门序列号'] = '';
+    wrRender();
+    wrDraftSchedule();
+}
+window.addEventListener('scroll', function () { wrLineClearSug(); }, true);
+window.addEventListener('resize', function () { wrLineClearSug(); });
 function wrRender() {
+    wrLineClearSug();
     var box = document.getElementById('wrRows');
     if (!box) return;
     var html = '';
@@ -5877,6 +5979,7 @@ var WR_STATUS_PRESETS = ['已安装', '已焊接'];
 // 联动下拉合并历史输入：预设/库值在前，历史值追加（去重），不丢任何已记住的字段
 function wrWithHistory(field, items) {
     var out = (items || []).slice();
+    if (WR_NOHIST[field]) return out;   // 只能选/联动字段不吃历史，老历史只留着不展示
     var h = wrLoadHistory();
     (h[field] || []).forEach(function (v) {
         if (!out.some(function (x) { return String(x.v).toUpperCase() === String(v).toUpperCase(); })) {
@@ -5984,7 +6087,7 @@ function wrPresetsFor(field, rowIdx) {
     }
     if (field === '施工分类') {
         var cats = (row && row.type === 'bracket') ? WR_CAT_BRACKET : WR_CAT_WELD;
-        return { title: '选择施工分类', items: cats.map(function (v) { return { v: v, cn: '' }; }) };
+        return { title: '选择施工分类', items: cats.map(function (v) { return { v: v, cn: '' }; }), pickOnly: true };
     }
     if (field === '备注') {
         var h = wrLoadHistory();
@@ -6048,6 +6151,11 @@ function wrRenderPickerList() {
 function wrOpenPicker(field, rowIdx) {
     var p = wrPresetsFor(field, rowIdx);
     if (!p) return;
+    var prow = wrRows[rowIdx];
+    var si = prow ? String(prow['子项号'] || '').trim() : '';
+    var ln = prow ? String(prow['管线号'] || '').trim() : '';
+    if (field === '管线号' && !si) { showToast('请先选择子项号'); return; }
+    if ((field === '支架号' || field === '阀门位号') && (!si || !ln)) { showToast('请先选子项号和管线号'); return; }
     wrPickerItems = p.items || [];
     wrPickerCb = function (val) {
         var row = wrRows[rowIdx];
@@ -6080,8 +6188,8 @@ function wrOpenPicker(field, rowIdx) {
             if (catRow && catRow.type === 'bracket') lsSet(WR_CAT_BRACKET_KEY, val);
             else lsSet(WR_CAT_KEY, val);
         }
-        // 所有可选字段都记历史（子项号/管线号/支架号/阀门位号/备注/备注状态…）
-        if (field !== '施工分类' && field !== '管径' && field !== '壁厚') wrSaveHistory(field, val);
+        // 只给可自由输入的字段记历史；只能选/联动字段由 WR_NOHIST 统一排除
+        if (!WR_NOHIST[field]) wrSaveHistory(field, val);
         if (field === '管径') {
             var cands = wrWallCands(val);
             var w = wrRows[rowIdx] && wrRows[rowIdx]['壁厚'];
@@ -6253,6 +6361,25 @@ function wrUpload() {
     if (wrReadonly) { showToast('历史报表只读，不可修改'); return; }
     if (!authUser) { showToast('报工作量需要登录账号'); if (typeof showLoginDialog === 'function') showLoginDialog(); return; }
     var btn = document.getElementById('wrUpload');
+    // 支架行必须有备注状态，否则状态同步会漏掉
+    for (var ri = 0; ri < wrRows.length; ri++) {
+        var br = wrRows[ri];
+        if (br.type !== 'bracket') continue;
+        var filled = wrFieldsOf('bracket').some(function (f) {
+            return f !== '施工分类' && String(br[f] || '').trim();
+        });
+        if (filled && !String(br['备注状态'] || '').trim()) {
+            showToast('请选择备注状态（第 ' + (ri + 1) + ' 行支架）');
+            var cards = document.querySelectorAll('#wrRows .wr-card');
+            var card = cards[ri];
+            if (card) {
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                card.classList.add('wr-card-warn');
+                setTimeout(function () { card.classList.remove('wr-card-warn'); }, 2500);
+            }
+            return;
+        }
+    }
     var p = wrPayload();
     if (!p.area) { showToast('请填写施工区域'); return; }
     if (!p.rows.length && !p.totalNote) { showToast('请填写明细或总备注'); return; }
