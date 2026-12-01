@@ -5893,7 +5893,7 @@ function wrSubItems() {
     out = Object.keys(set).sort();
     return out;
 }
-// 当前行的子项号+管线号 → 匹配到的静态库记录（多个图号版本全算）
+// 当前行的子项号+管线号 → 匹配到的静态库记录（用来定位图号 isoNo）
 function wrMatchedIso(row) {
     var si = String((row && row['子项号']) || '').trim();
     var ln = String((row && row['管线号']) || '').trim().toUpperCase();
@@ -5902,6 +5902,20 @@ function wrMatchedIso(row) {
         return String(p.subItem || '').trim() === si && String(p.lineNo || '').trim().toUpperCase() === ln;
     });
 }
+// 按图号取同图全部记录（与管线查询 collect()/collectValves() 一致）：
+// 管线号跨区域重复会串图，图号 isoNo 唯一——先用子项号+管线号定位到 isoNo，
+// 再取 data.json 里同 isoNo 的所有记录（含多版本/多管线），支架和阀门都从这里出。
+function wrIsoRecords(row) {
+    var matched = wrMatchedIso(row);
+    if (!matched.length) return [];
+    var isos = {}, out = [];
+    matched.forEach(function (p) { if (p.isoNo) isos[p.isoNo] = 1; });
+    (pipelineData || []).forEach(function (p) {
+        if (p.isoNo && isos[p.isoNo]) out.push(p);
+    });
+    return out.length ? out : matched;
+}
+function wrNatCmp(a, b) { return String(a).localeCompare(String(b), 'en', { numeric: true }); }
 function wrLineNosOf(si) {
     var set = {}, out = [];
     (pipelineData || []).forEach(function (p) {
@@ -5913,24 +5927,29 @@ function wrLineNosOf(si) {
 }
 function wrBracketsOf(row) {
     var set = {}, out = [];
-    wrMatchedIso(row).forEach(function (p) {
+    // 与管线查询一致：同 isoNo 图号全部记录的 brackets 合并（不是只按管线号精确匹配）
+    wrIsoRecords(row).forEach(function (p) {
         String(p.brackets || '').split(/[,，\s]+/).forEach(function (b) { b = b.trim(); if (b) set[b] = 1; });
     });
-    return Object.keys(set).sort();
+    return Object.keys(set).sort(wrNatCmp);
 }
 function wrValvesOf(row) {
     var set = {}, out = [];
-    var isoRecs = wrMatchedIso(row);
+    var isoRecs = wrIsoRecords(row);
     if (!isoRecs.length) return out;
-    // 图号维度的管线号集合（同图号可能多管线）
-    var lines = {}, subs = {};
-    isoRecs.forEach(function (p) { lines[String(p.lineNo || '').trim().toUpperCase()] = 1; subs[String(p.subItem || '').trim()] = 1; });
+    // 与管线查询 collectValves() 一致：取同图号所有管线号，
+    // data2.json 里 lineNo 属于这些管线号、或 isoNo 相同的阀门都算。
+    var lines = {}, isos = {};
+    isoRecs.forEach(function (p) {
+        if (p.lineNo) lines[String(p.lineNo).trim().toUpperCase()] = 1;
+        if (p.isoNo) isos[p.isoNo] = 1;
+    });
     Object.keys(valveDataMap || {}).forEach(function (tag) {
         var v = valveDataMap[tag] || {};
         var ln = String(v.lineNo || '').trim().toUpperCase();
-        if (v.subItem && subs[String(v.subItem).trim()] && lines[ln]) set[tag] = 1;
+        if ((v.lineNo && lines[ln]) || (v.isoNo && isos[v.isoNo])) set[tag] = 1;
     });
-    return Object.keys(set).sort();
+    return Object.keys(set).sort(wrNatCmp);
 }
 function wrPresetsFor(field, rowIdx) {
     var P = window.PIPE_PRESETS;
