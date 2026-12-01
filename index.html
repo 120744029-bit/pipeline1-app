@@ -239,13 +239,13 @@
         .wr-card-del { margin-left: auto; color: var(--red-text); font-size: calc(11px * var(--font-scale)); cursor: pointer; }
         .wr-card-inner { padding: 10px; }
         .wr-seq { display: inline-block; background: var(--bg-hover); color: var(--text-secondary); border-radius: 4px; padding: 1px 6px; font-size: calc(11px * var(--font-scale)); font-weight: 400; }
-        .wr-row1 { display: grid; grid-template-columns: 112px 150px 60px minmax(0,1fr); gap: 5px; margin-bottom: 10px; }
-        .wr-row7 { display: grid; grid-template-columns: 82px minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr); gap: 5px; }
+        .wr-row1 { display: grid; grid-template-columns: 112px 120px 40px minmax(0,1fr); gap: 5px; margin-bottom: 10px; }
+        .wr-row7 { display: grid; grid-template-columns: 64px minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr); gap: 5px; }
         .wr-row3 { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border-light); }
         .wr-row3b { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 8px; }
-        .wr-row-cat { display: grid; grid-template-columns: 96px minmax(0,1fr); gap: 5px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border-light); }
-        .wr-row-br1 { display: grid; grid-template-columns: 96px 112px minmax(0,1fr); gap: 5px; }
-        .wr-row-br2 { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(0,0.65fr) minmax(0,0.65fr) 68px; gap: 5px; margin-top: 9px; }
+        .wr-row-cat { display: grid; grid-template-columns: 76px minmax(0,1fr); gap: 5px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border-light); }
+        .wr-row-br1 { display: grid; grid-template-columns: 76px 112px minmax(0,1fr); gap: 5px; }
+        .wr-row-br2 { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(0,0.9fr) minmax(0,0.65fr) 68px; gap: 5px; margin-top: 9px; }
         .wr-row-vl { display: grid; grid-template-columns: 112px 106px minmax(0,1fr); gap: 5px; }
         .wr-row-vl2 { display: grid; grid-template-columns: 82px 82px minmax(0,1fr); gap: 5px; margin-top: 9px; }
         .wr-preset-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
@@ -5568,6 +5568,31 @@ function wrFieldsOf(type) {
 function wrWeightField(row) {
     return (row && row['施工分类'] === '支架预制') ? '预制重量' : '安装重量';
 }
+// 支架重量自动填入：从 data1 静态库缓存按「支架号_管线号」取状态文本里的 KG
+// （如「自制支架-8.133KG-已到现场」→ 8.133），只填空值、不覆盖手填
+function wrBracketWeightFromStatus(b, ln) {
+    b = String(b || '').trim(); ln = String(ln || '').trim();
+    if (!b || !ln) return '';
+    var map = bracketStatusMap;
+    if (!map || !Object.keys(map).length) {
+        try { map = getSharedCache('bracketStatus', 'workTotalData1Cache') || {}; } catch (e) { map = {}; }
+    }
+    var rec = map[b + '_' + ln];
+    var m = rec && rec.status ? String(rec.status).match(/(\d+(?:\.\d+)?)\s*[Kk][Gg]/) : null;
+    return m ? m[1] : '';
+}
+function wrClearBracketWeight(r) {
+    if (!r) return;
+    r['安装重量'] = ''; r['预制重量'] = ''; r['重量kg'] = '';
+}
+function wrFillBracketWeight(rowIdx) {
+    var r = wrRows[rowIdx];
+    if (!r || r.type !== 'bracket') return;
+    var f = wrWeightField(r);
+    if (String(r[f] || '').trim()) return;   // 手填优先
+    var w = wrBracketWeightFromStatus(r['支架号'], r['管线号']);
+    if (w) r[f] = w;
+}
 function wrRowWeight(row) {
     if (!row) return '';
     var f = wrWeightField(row);
@@ -5818,6 +5843,7 @@ function wrPickLine(i, val) {
     row['管线号'] = val;
     row['支架号'] = ''; row['阀门位号'] = '';
     row['焊口1'] = ''; row['焊口2'] = ''; row['阀门序列号'] = '';
+    wrClearBracketWeight(row);
     wrRender();
     wrDraftSchedule();
 }
@@ -5900,10 +5926,12 @@ function wrOnChange(i, field, val) {
     if (field === '子项号' && prev !== val) {
         wrRows[i]['管线号'] = ''; wrRows[i]['支架号'] = ''; wrRows[i]['阀门位号'] = '';
         wrRows[i]['焊口1'] = ''; wrRows[i]['焊口2'] = ''; wrRows[i]['阀门序列号'] = '';
+        wrClearBracketWeight(wrRows[i]);
         wrRender();
     } else if (field === '管线号' && prev !== val) {
         wrRows[i]['支架号'] = ''; wrRows[i]['阀门位号'] = '';
         wrRows[i]['焊口1'] = ''; wrRows[i]['焊口2'] = ''; wrRows[i]['阀门序列号'] = '';
+        wrClearBracketWeight(wrRows[i]);
         wrRender();
     }
     if (field === '管径') {
@@ -5988,7 +6016,7 @@ function wrWallCands(od) {
 }
 // 返回 {title, items:[{v,cn}]} 或 null
 // ===== 报表联动：子项号 → 管线号 → 图号 → 支架 / 阀门 =====
-var WR_STATUS_PRESETS = ['已安装', '已焊接'];
+var WR_STATUS_PRESETS = ['已安装', '已焊接', '已预制'];
 // 联动下拉合并历史输入：预设/库值在前，历史值追加（去重），不丢任何已记住的字段
 function wrWithHistory(field, items) {
     var out = (items || []).slice();
@@ -6173,6 +6201,7 @@ function wrOpenPicker(field, rowIdx) {
     wrPickerCb = function (val) {
         var row = wrRows[rowIdx];
         if (row) {
+            var prevVal = row[field];
             if (field === '施工分类' && row.type === 'bracket' && row['施工分类'] !== val) {
                 var oldF = wrWeightField(row);           // 切换前的重量字段
                 var w = row[oldF];
@@ -6188,11 +6217,17 @@ function wrOpenPicker(field, rowIdx) {
                 row[field] = val;
             }
             // 联动：子项号变了清空该行的管线号/支架号/阀门位号；管线号变了清空支架号/阀门位号/焊口值
-            if (field === '子项号' && row['子项号'] !== val) {
+            if (field === '子项号' && prevVal !== val) {
                 row['管线号'] = ''; row['支架号'] = ''; row['阀门位号'] = ''; row['焊口1'] = ''; row['焊口2'] = ''; row['阀门序列号'] = '';
+                wrClearBracketWeight(row);
             }
-            if (field === '管线号' && row['管线号'] !== val) {
+            if (field === '管线号' && prevVal !== val) {
                 row['支架号'] = ''; row['阀门位号'] = ''; row['焊口1'] = ''; row['焊口2'] = ''; row['阀门序列号'] = '';
+                wrClearBracketWeight(row);
+            }
+            // 选支架号 / 切换施工分类后，按 data1 缓存自动填一次重量（仅填空值）
+            if (row.type === 'bracket' && (field === '支架号' || field === '施工分类') && prevVal !== val) {
+                wrFillBracketWeight(rowIdx);
             }
         }
         if (field === '施工分类') {
