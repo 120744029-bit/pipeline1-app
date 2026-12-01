@@ -224,14 +224,15 @@
         .wr-card-del { margin-left: auto; color: var(--red-text); font-size: calc(11px * var(--font-scale)); cursor: pointer; }
         .wr-card-inner { padding: 10px; }
         .wr-seq { display: inline-block; background: var(--bg-hover); color: var(--text-secondary); border-radius: 4px; padding: 1px 6px; font-size: calc(11px * var(--font-scale)); font-weight: 400; }
-        .wr-row1 { display: grid; grid-template-columns: minmax(0,7fr) minmax(0,1.2fr) minmax(0,2fr); gap: 5px; margin-bottom: 10px; }
-        .wr-row7 { display: grid; grid-template-columns: minmax(0,0.85fr) minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr); gap: 5px; }
+        .wr-row1 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.7fr) minmax(0,0.8fr) minmax(0,0.9fr); gap: 5px; margin-bottom: 10px; }
+        .wr-row7 { display: grid; grid-template-columns: 82px minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr); gap: 5px; }
         .wr-row3 { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border-light); }
         .wr-row3b { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 8px; }
         .wr-row-cat { display: grid; grid-template-columns: 96px minmax(0,1fr); gap: 5px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border-light); }
-        .wr-row-br1 { display: grid; grid-template-columns: 96px minmax(0,1fr); gap: 5px; }
-        .wr-row-br2 { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(0,0.9fr) minmax(0,0.9fr); gap: 5px; margin-top: 9px; }
-        .wr-row-vl { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); gap: 5px; }
+        .wr-row-br1 { display: grid; grid-template-columns: 96px minmax(0,1fr) minmax(0,1.5fr); gap: 5px; }
+        .wr-row-br2 { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(0,0.65fr) minmax(0,0.65fr) 68px; gap: 5px; margin-top: 9px; }
+        .wr-row-vl { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr); gap: 5px; }
+        .wr-row-vl2 { display: grid; grid-template-columns: 82px 82px minmax(0,1fr); gap: 5px; margin-top: 9px; }
         .wr-preset-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
         .wr-preset-tag { font-size: calc(11px * var(--font-scale)); color: var(--green-primary); border: 1px solid var(--green-primary); border-radius: 12px; padding: 2px 7px; cursor: pointer; white-space: nowrap; }
         .wr-add3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
@@ -5421,10 +5422,10 @@ function wrOpenNoteHist(kind) {
     }).join('');
     document.getElementById('wrPickerMask').classList.add('show');
 }
-var WR_FIELDS_WELD = ['管线号', '页码', '管段号', '焊口号', '管径', '壁厚', '焊接类型', '焊工号',
+var WR_FIELDS_WELD = ['子项号', '管线号', '页码', '管段号', '焊口号', '管径', '壁厚', '焊接类型', '焊工号',
     '材料名称1', '材质1', '炉批号1', '材料名称2', '材质2', '炉批号2', '施工分类', '备注'];
-var WR_FIELDS_BRACKET = ['施工分类', '管线号', '支架号', '焊工号', '安装重量', '预制重量'];
-var WR_FIELDS_VALVE = ['管线号', '阀门位号'];
+var WR_FIELDS_BRACKET = ['施工分类', '子项号', '管线号', '支架号', '焊工号', '安装重量', '预制重量', '备注状态'];
+var WR_FIELDS_VALVE = ['子项号', '管线号', '阀门位号', '焊口1', '焊口2', '阀门序列号'];
 var WR_NOHIST = { '管径': 1, '壁厚': 1, '序号': 1 };   // 明细行除这三项（有固定预设）外全部记历史
 var WR_CAT_WELD = ['管道安装', '管道预制'];
 var WR_CAT_BRACKET = ['支架安装', '支架预制'];
@@ -5694,14 +5695,16 @@ function wrFieldHtml(rowIdx, field, cls) {
     var row = wrRows[rowIdx];
     var v = row[field] || '';
     // 所有输入框统一用系统键盘（可长按复制粘贴），只读模式除外
-    var ro = wrReadonly ? ' readonly' : '';
+    var sel = wrPresetsFor(field, rowIdx);
+    var pickOnly = !!(sel && sel.pickOnly);
+    var ro = (wrReadonly || pickOnly) ? ' readonly' : '';
     var kbAttr = '';
-    var hasPreset = !!wrPresetsFor(field, rowIdx);
-    var btn = (hasPreset && !wrReadonly) ? '<span class="wr-pick-btn" onclick="wrOpenPicker(\'' + field + '\',' + rowIdx + ')">▾</span>' : '';
+    var btn = (sel && !wrReadonly) ? '<span class="wr-pick-btn" onclick="wrOpenPicker(\'' + field + '\',' + rowIdx + ')">▾</span>' : '';
+    var upper = pickOnly ? '' : ' oninput="this.value=this.value.toUpperCase()"';
     return '<div class="wr-field' + (cls ? ' ' + cls : '') + '">' +
         '<label class="wr-label">' + field + '</label>' +
         '<span class="wr-input-wrap"><input class="wr-input" data-row="' + rowIdx + '" data-field="' + field +
-        '" value="' + wrEsc(v) + '" oninput="this.value=this.value.toUpperCase()" onchange="wrOnChange(' + rowIdx + ',\'' + field + '\',this.value)" ' +
+        '" value="' + wrEsc(v) + '"' + upper + ' onchange="wrOnChange(' + rowIdx + ',\'' + field + '\',this.value)" ' +
         'onblur="wrOnBlur(\'' + field + '\',this.value)"' + ro + kbAttr + '>' + btn + '</span></div>';
 }
 // 施工分类：只能选，记住上次；用 input readonly + picker
@@ -5722,14 +5725,16 @@ function wrRender() {
         html += '<div class="wr-card"><div class="wr-card-head"><span class="wr-seq">序号 ' + (i + 1) + '</span>' +
             '<span style="margin-left:6px;">第 ' + (i + 1) + ' 行 · ' + typeLabel + '</span>' + del + '</div><div class="wr-card-inner">';
         if (row.type === 'bracket') {
-            html += '<div class="wr-row-br1">' + wrCatHtml(i) + wrFieldHtml(i, '管线号') + '</div>';
-            html += '<div class="wr-row-br2">' + ['支架号', '焊工号', wrWeightField(row)]
+            html += '<div class="wr-row-br1">' + wrCatHtml(i) + wrFieldHtml(i, '子项号') + wrFieldHtml(i, '管线号') + '</div>';
+            html += '<div class="wr-row-br2">' + ['支架号', '焊工号', wrWeightField(row), '备注状态']
                 .map(function (f) { return wrFieldHtml(i, f); }).join('') + '</div>';
         } else if (row.type === 'valve') {
-            html += '<div class="wr-row-vl">' + ['管线号', '阀门位号']
+            html += '<div class="wr-row-vl">' + ['子项号', '管线号', '阀门位号']
+                .map(function (f) { return wrFieldHtml(i, f); }).join('') + '</div>';
+            html += '<div class="wr-row-vl2">' + ['焊口1', '焊口2', '阀门序列号']
                 .map(function (f) { return wrFieldHtml(i, f); }).join('') + '</div>';
         } else {
-            html += '<div class="wr-row1">' + ['管线号', '页码', '管段号']
+            html += '<div class="wr-row1">' + ['子项号', '管线号', '页码', '管段号']
                 .map(function (f) { return wrFieldHtml(i, f); }).join('') + '</div>';
             html += '<div class="wr-row7">' + ['焊口号', '管径', '壁厚', '焊接类型', '焊工号']
                 .map(function (f) { return wrFieldHtml(i, f); }).join('') + '</div>';
@@ -5774,7 +5779,18 @@ function wrSetNote(i, val) {
 function wrOnChange(i, field, val) {
     if (wrReadonly || !wrRows[i]) return;
     val = String(val || '').toUpperCase();   // 明细行字母强制大写
+    var prev = wrRows[i][field];
     wrRows[i][field] = val;
+    // 手动改子项号/管线号时，清空下游联动字段，避免选到不匹配的支架/阀门
+    if (field === '子项号' && prev !== val) {
+        wrRows[i]['管线号'] = ''; wrRows[i]['支架号'] = ''; wrRows[i]['阀门位号'] = '';
+        wrRows[i]['焊口1'] = ''; wrRows[i]['焊口2'] = ''; wrRows[i]['阀门序列号'] = '';
+        wrRender();
+    } else if (field === '管线号' && prev !== val) {
+        wrRows[i]['支架号'] = ''; wrRows[i]['阀门位号'] = '';
+        wrRows[i]['焊口1'] = ''; wrRows[i]['焊口2'] = ''; wrRows[i]['阀门序列号'] = '';
+        wrRender();
+    }
     if (field === '管径') {
         var cands = wrWallCands(val);
         var w = wrRows[i]['壁厚'];
@@ -5856,10 +5872,98 @@ function wrWallCands(od) {
     return P.wall[String(od || '').trim()] || null;
 }
 // 返回 {title, items:[{v,cn}]} 或 null
+// ===== 报表联动：子项号 → 管线号 → 图号 → 支架 / 阀门 =====
+var WR_STATUS_PRESETS = ['已安装', '已焊接'];
+// 联动下拉合并历史输入：预设/库值在前，历史值追加（去重），不丢任何已记住的字段
+function wrWithHistory(field, items) {
+    var out = (items || []).slice();
+    var h = wrLoadHistory();
+    (h[field] || []).forEach(function (v) {
+        if (!out.some(function (x) { return String(x.v).toUpperCase() === String(v).toUpperCase(); })) {
+            out.push({ v: v, cn: '' });
+        }
+    });
+    return out;
+}
+function wrSubItems() {
+    var arr = lsGet('staticSubItemsCache', null);
+    if (Array.isArray(arr) && arr.length) return arr;
+    var set = {}, out = [];
+    (pipelineData || []).forEach(function (p) { if (p.subItem) set[p.subItem] = 1; });
+    out = Object.keys(set).sort();
+    return out;
+}
+// 当前行的子项号+管线号 → 匹配到的静态库记录（多个图号版本全算）
+function wrMatchedIso(row) {
+    var si = String((row && row['子项号']) || '').trim();
+    var ln = String((row && row['管线号']) || '').trim().toUpperCase();
+    if (!si || !ln) return [];
+    return (pipelineData || []).filter(function (p) {
+        return String(p.subItem || '').trim() === si && String(p.lineNo || '').trim().toUpperCase() === ln;
+    });
+}
+function wrLineNosOf(si) {
+    var set = {}, out = [];
+    (pipelineData || []).forEach(function (p) {
+        if (si && String(p.subItem || '').trim() !== si) return;
+        if (p.lineNo) set[String(p.lineNo).trim()] = 1;
+    });
+    out = Object.keys(set).sort();
+    return out;
+}
+function wrBracketsOf(row) {
+    var set = {}, out = [];
+    wrMatchedIso(row).forEach(function (p) {
+        String(p.brackets || '').split(/[,，\s]+/).forEach(function (b) { b = b.trim(); if (b) set[b] = 1; });
+    });
+    return Object.keys(set).sort();
+}
+function wrValvesOf(row) {
+    var set = {}, out = [];
+    var isoRecs = wrMatchedIso(row);
+    if (!isoRecs.length) return out;
+    // 图号维度的管线号集合（同图号可能多管线）
+    var lines = {}, subs = {};
+    isoRecs.forEach(function (p) { lines[String(p.lineNo || '').trim().toUpperCase()] = 1; subs[String(p.subItem || '').trim()] = 1; });
+    Object.keys(valveDataMap || {}).forEach(function (tag) {
+        var v = valveDataMap[tag] || {};
+        var ln = String(v.lineNo || '').trim().toUpperCase();
+        if (v.subItem && subs[String(v.subItem).trim()] && lines[ln]) set[tag] = 1;
+    });
+    return Object.keys(set).sort();
+}
 function wrPresetsFor(field, rowIdx) {
     var P = window.PIPE_PRESETS;
+    var row = wrRows[rowIdx];
+    if (field === '子项号') {
+        var items = wrWithHistory('子项号', wrSubItems().map(function (v) { return { v: v, cn: '' }; }));
+        return { title: '选择子项号', items: items, search: true, pickOnly: true };
+    }
+    if (field === '备注状态') {
+        return { title: '备注状态（只能选）', items: WR_STATUS_PRESETS.map(function (v) { return { v: v, cn: '' }; }), pickOnly: true };
+    }
+    if (field === '管线号') {
+        var si = row ? String(row['子项号'] || '').trim() : '';
+        var items = wrWithHistory('管线号', wrLineNosOf(si).map(function (v) { return { v: v, cn: '' }; }));
+        return { title: si ? (si + ' · 选择管线号') : '选择管线号（先选子项号）', items: items, search: true };
+    }
+    if (field === '支架号') {
+        var items = wrWithHistory('支架号', wrBracketsOf(row).map(function (v) { return { v: v, cn: '' }; }));
+        return {
+            title: (row && row['管线号']) ? (row['管线号'] + ' · 选择支架号') : '选择支架号（先选子项号+管线号）',
+            items: items, search: true,
+            tip: (!row || !row['子项号'] || !row['管线号']) ? '请先选子项号和管线号' : ''
+        };
+    }
+    if (field === '阀门位号') {
+        var items = wrWithHistory('阀门位号', wrValvesOf(row).map(function (v) { return { v: v, cn: '' }; }));
+        return {
+            title: (row && row['管线号']) ? (row['管线号'] + ' · 选择阀门位号') : '选择阀门位号（先选子项号+管线号）',
+            items: items, search: true,
+            tip: (!row || !row['子项号'] || !row['管线号']) ? '请先选子项号和管线号' : ''
+        };
+    }
     if (field === '施工分类') {
-        var row = wrRows[rowIdx];
         var cats = (row && row.type === 'bracket') ? WR_CAT_BRACKET : WR_CAT_WELD;
         return { title: '选择施工分类', items: cats.map(function (v) { return { v: v, cn: '' }; }) };
     }
@@ -5905,9 +6009,27 @@ function wrPresetsFor(field, rowIdx) {
     }
     return null;
 }
+var wrPickerItems = [];
+function wrRenderPickerList() {
+    var list = document.getElementById('wrPickerList');
+    if (!list) return;
+    var q = '';
+    var s = document.getElementById('wrPickerSearch');
+    if (s && s.style.display !== 'none') q = String(s.value || '').trim().toUpperCase();
+    var items = wrPickerItems.filter(function (it) { return !q || String(it.v).toUpperCase().indexOf(q) !== -1; });
+    if (!items.length) {
+        list.innerHTML = '<div class="wr-picker-empty">' + (q ? '没有匹配项' : '暂无可选项') + '</div>';
+        return;
+    }
+    list.innerHTML = items.map(function (it) {
+        return '<div class="wr-picker-item" onclick="wrPick(\'' + wrEsc(it.v).replace(/'/g, "\\'") + '\')">' +
+            wrEsc(it.v) + (it.cn ? '<span class="wr-cn">' + wrEsc(it.cn) + '</span>' : '') + '</div>';
+    }).join('');
+}
 function wrOpenPicker(field, rowIdx) {
     var p = wrPresetsFor(field, rowIdx);
-    if (!p || !p.items.length) return;
+    if (!p) return;
+    wrPickerItems = p.items || [];
     wrPickerCb = function (val) {
         var row = wrRows[rowIdx];
         if (row) {
@@ -5925,6 +6047,13 @@ function wrOpenPicker(field, rowIdx) {
             } else {
                 row[field] = val;
             }
+            // 联动：子项号变了清空该行的管线号/支架号/阀门位号；管线号变了清空支架号/阀门位号/焊口值
+            if (field === '子项号' && row['子项号'] !== val) {
+                row['管线号'] = ''; row['支架号'] = ''; row['阀门位号'] = ''; row['焊口1'] = ''; row['焊口2'] = ''; row['阀门序列号'] = '';
+            }
+            if (field === '管线号' && row['管线号'] !== val) {
+                row['支架号'] = ''; row['阀门位号'] = ''; row['焊口1'] = ''; row['焊口2'] = ''; row['阀门序列号'] = '';
+            }
         }
         if (field === '施工分类') {
             // 按行类型各记各的：焊口记焊口、支架记支架
@@ -5932,7 +6061,8 @@ function wrOpenPicker(field, rowIdx) {
             if (catRow && catRow.type === 'bracket') lsSet(WR_CAT_BRACKET_KEY, val);
             else lsSet(WR_CAT_KEY, val);
         }
-        if (field === '备注') wrSaveHistory('备注', val);
+        // 所有可选字段都记历史（子项号/管线号/支架号/阀门位号/备注/备注状态…）
+        if (field !== '施工分类' && field !== '管径' && field !== '壁厚') wrSaveHistory(field, val);
         if (field === '管径') {
             var cands = wrWallCands(val);
             var w = wrRows[rowIdx] && wrRows[rowIdx]['壁厚'];
@@ -5941,12 +6071,14 @@ function wrOpenPicker(field, rowIdx) {
         wrRender();
         wrDraftSchedule();
     };
-    document.getElementById('wrPickerTitle').textContent = p.title;
-    var list = document.getElementById('wrPickerList');
-    list.innerHTML = p.items.map(function (it) {
-        return '<div class="wr-picker-item" onclick="wrPick(\'' + wrEsc(it.v).replace(/'/g, "\\'") + '\')">' +
-            wrEsc(it.v) + (it.cn ? '<span class="wr-cn">' + wrEsc(it.cn) + '</span>' : '') + '</div>';
-    }).join('');
+    document.getElementById('wrPickerTitle').textContent = p.title + (p.tip ? '（' + p.tip + '）' : '');
+    var searchWrap = document.getElementById('wrPickerSearchWrap');
+    var search = document.getElementById('wrPickerSearch');
+    if (searchWrap && search) {
+        searchWrap.style.display = p.search ? '' : 'none';
+        search.value = '';
+    }
+    wrRenderPickerList();
     document.getElementById('wrPickerMask').classList.add('show');
 }
 function wrPick(val) {
@@ -6070,6 +6202,34 @@ function wrSaveDraft() {
         showToast('❌ 本地保存失败，请重试');
     }
 }
+// 报表上传成功后，把行内的支架备注状态 / 阀门录入同步到各自的动态库
+// 支架状态：save-note（备注_支架号_管线号），桌面端据此生成 data1 状态
+// 阀门录入：save-valve（阀门_位号），与阀门录入弹框同一接口
+function wrSyncExtras(rows) {
+    var n = 0;
+    (rows || []).forEach(function (r) {
+        if (r.type === 'bracket') {
+            var st = String(r['备注状态'] || '').trim();
+            var b = String(r['支架号'] || '').trim(), ln = String(r['管线号'] || '').trim();
+            if (st && b && ln) {
+                saveNoteToLocal(b, ln, st);           // 本地先存，断网下次自动补传
+                uploadNoteToCloud(b, ln, st, wrLoginName() || currentUser || '');
+                n++;
+            }
+        } else if (r.type === 'valve') {
+            var tag = String(r['阀门位号'] || '').trim();
+            var w1 = String(r['焊口1'] || '').trim(), w2 = String(r['焊口2'] || '').trim(), sn = String(r['阀门序列号'] || '').trim();
+            if (tag && (w1 || w2 || sn)) {
+                var user = wrLoginName() || currentUser || '';
+                valvePendingMap[tag] = { weldNo1: w1, weldNo2: w2, serialNo: sn, user: user, updateTime: new Date().toLocaleString() };
+                saveValvePending();
+                uploadValveToCloud(tag, w1, w2, sn, user);
+                n++;
+            }
+        }
+    });
+    return n;
+}
 function wrUpload() {
     if (wrReadonly) { showToast('历史报表只读，不可修改'); return; }
     if (!authUser) { showToast('报工作量需要登录账号'); if (typeof showLoginDialog === 'function') showLoginDialog(); return; }
@@ -6088,11 +6248,14 @@ function wrUpload() {
         if (res && res.success) {
             lsSet(key, hash);          // 记住指纹：按钮变「修改并上传」+ 查重
             lsSet(WR_TOTALNOTE_KEY, p.totalNote); wrSaveNoteHist('total', p.totalNote);
+            // 同步：支架备注状态 → 支架状态库；阀门焊口/序列号 → 阀门录入库（与单独操作同一路径）
+            var extra = wrSyncExtras(p.rows);
             // 上传成功：服务器已有权威数据，清掉当天草稿，并把刚上传的内容记为基线
             wrSetBaseHash(p.report_date, p.rows, p.area, p.welder, p.helper, p.totalNote);
             try { if (hasPlusStorage()) plus.storage.removeItem(wrDraftKey(p.report_date)); else localStorage.removeItem(wrDraftKey(p.report_date)); } catch (e) {}
             wrSetUploadBtn();
-            showToast('✅ 已' + (res.updated ? '更新' : '上传') + ' ' + p.rows.length + ' 行，后台可查看');
+            showToast('✅ 已' + (res.updated ? '更新' : '上传') + ' ' + p.rows.length + ' 行' +
+                (extra ? '，另同步 ' + extra + ' 条状态/阀门' : '') + '，后台可查看');
         } else {
             wrSetUploadBtn();
             showToast('上传失败：' + ((res && (res.message || res.error)) || '未知错误'));
@@ -6182,10 +6345,10 @@ function wrLoadDay(date) {
 //                查看报表（管理员，只读 + 导出）
 // ============================================================
 var WR_VIEW_COLS = {
-    weld: ['序号', '管线号', '页码', '管段号', '焊口号', '管径', '壁厚', '焊接类型', '焊工号',
+    weld: ['序号', '子项号', '管线号', '页码', '管段号', '焊口号', '管径', '壁厚', '焊接类型', '焊工号',
         '材料名称1', '材质1', '炉批号1', '材料名称2', '材质2', '炉批号2', '施工分类', '备注'],
-    bracket: ['序号', '施工分类', '管线号', '支架号', '焊工号', '安装重量', '预制重量'],
-    valve: ['序号', '管线号', '阀门位号']
+    bracket: ['序号', '施工分类', '子项号', '管线号', '支架号', '焊工号', '安装重量', '预制重量', '备注状态'],
+    valve: ['序号', '子项号', '管线号', '阀门位号', '焊口1', '焊口2', '阀门序列号']
 };
 // 支架列按实际施工分类动态出列：只有安装→只安装重量；只有预制→只预制重量；都有→两列
 function wrBracketCols(bracketRows) {
@@ -6193,10 +6356,11 @@ function wrBracketCols(bracketRows) {
     (bracketRows || []).forEach(function (r) {
         if (wrWeightField(r) === '预制重量') hasPrefab = true; else hasInstall = true;
     });
-    var cols = ['序号', '施工分类', '管线号', '支架号', '焊工号'];
+    var cols = ['序号', '施工分类', '子项号', '管线号', '支架号', '焊工号'];
     if (hasInstall) cols.push('安装重量');
     if (hasPrefab) cols.push('预制重量');
     if (!hasInstall && !hasPrefab) cols.push('安装重量');  // 空明细兜底至少一列
+    cols.push('备注状态');
     return cols;
 }
 // 查看/导出取值：新字段优先，老报表「重量kg」按施工分类归入对应列
@@ -6512,6 +6676,7 @@ console.log('🚀 APP 启动完成');
 <div class="wr-picker-mask" id="wrPickerMask" onclick="if(event.target===this)wrClosePicker()">
   <div class="wr-picker">
     <div class="wr-picker-head"><span id="wrPickerTitle">选择</span><span class="wr-picker-close" onclick="wrClosePicker()">关闭</span></div>
+    <div id="wrPickerSearchWrap" style="display:none;padding:8px 12px 0;"><input id="wrPickerSearch" class="wr-input" type="text" placeholder="输入关键字筛选" oninput="wrRenderPickerList()" autocomplete="off"></div>
     <div class="wr-picker-list" id="wrPickerList"></div>
   </div>
 </div>
