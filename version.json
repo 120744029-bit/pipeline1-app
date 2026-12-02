@@ -1,7 +1,7 @@
 {
     "version": "4.4.27",
     "updateTime": "2026-12-01 18:15:00",
-    "dataUpdateTime": "2026-12-01 20:36:54",
+    "dataUpdateTime": "2026-12-02 09:46:43",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
     "updateLog": "报工作量：支架号选好后按静态库自动填入支架重量（不覆盖手填）；备注状态新增「已预制」；焊口行管线号 120px、页码 40px；施工分类输入框缩窄，焊口号缩小、焊工号加宽。",
     "updatedAt": "2026-12-01 18:15"
