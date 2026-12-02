@@ -1,7 +1,7 @@
 {
     "version": "4.4.29",
     "updateTime": "2026-12-02 11:42:00",
-    "dataUpdateTime": "2026-12-02 09:46:43",
+    "dataUpdateTime": "2026-12-02 16:46:48",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
     "updateLog": "导出改为内置生成器（不再依赖 881KB 的 xlsx 库）：导出表格功能不变（.xls 三表+列宽），热更新包从 435KB 瘦身到约 130KB，下载更快。",
     "updatedAt": "2026-12-02 11:42"
