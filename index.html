@@ -239,7 +239,7 @@
         .wr-card-del { margin-left: auto; color: var(--red-text); font-size: calc(11px * var(--font-scale)); cursor: pointer; }
         .wr-card-inner { padding: 10px; }
         .wr-seq { display: inline-block; background: var(--bg-hover); color: var(--text-secondary); border-radius: 4px; padding: 1px 6px; font-size: calc(11px * var(--font-scale)); font-weight: 400; }
-        .wr-row1 { display: grid; grid-template-columns: 112px 120px 40px minmax(0,1fr); gap: 5px; margin-bottom: 10px; }
+        .wr-row1 { display: grid; grid-template-columns: 80px 100px 36px 70px; gap: 4px; margin-bottom: 10px; }
         .wr-row7 { display: grid; grid-template-columns: 64px minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr); gap: 5px; }
         .wr-row3 { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border-light); }
         .wr-row3b { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 8px; }
@@ -5445,7 +5445,7 @@ var WR_FIELDS_VALVE = ['子项号', '管线号', '阀门位号', '焊口1', '焊
 var WR_NOHIST = { '管径': 1, '壁厚': 1, '序号': 1, '子项号': 1, '管线号': 1,
     '施工分类': 1, '支架号': 1, '阀门位号': 1, '备注状态': 1 };
 var WR_CAT_WELD = ['管道安装', '管道预制'];
-var WR_CAT_BRACKET = ['支架安装', '支架预制'];
+var WR_CAT_BRACKET = ['支架安装', '支架预制', '以前安装'];
 var WR_NOTE_PRESETS = ['丢失重焊', '增加口', '图纸变更', '碰头无焊口'];
 // 外径(mm) -> 英寸
 var WR_OD_INCH = {'21.3':0.5,'26.7':0.75,'33.4':1,'42.2':1.25,'48.3':1.5,'60.3':2,'73':2.5,'88.9':3,
@@ -5587,6 +5587,7 @@ function wrClearBracketWeight(r) {
 function wrFillBracketWeight(rowIdx) {
     var r = wrRows[rowIdx];
     if (!r || r.type !== 'bracket') return;
+    if (r['施工分类'] === '以前安装') return;   // 以前安装只更新支架状态，不计重量、不自动填
     var f = wrWeightField(r);
     if (String(r[f] || '').trim()) return;   // 手填优先
     var w = wrBracketWeightFromStatus(r['支架号'], r['管线号']);
@@ -5976,7 +5977,7 @@ function wrInch(od) {
 function wrNum(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
 function wrFmt(n) { return (Math.round(n * 100) / 100).toString(); }
 function wrCalcSummary(rows) {
-    var s = { '管道安装':0, '管道预制':0, '支架安装':0, '支架预制':0, '安装重量':0, '预制重量':0, '阀门':0, '小寸':0, '丢失重焊':0 };
+    var s = { '管道安装':0, '管道预制':0, '支架安装':0, '支架预制':0, '安装重量':0, '预制重量':0, '阀门':0, '小寸':0, '丢失重焊':0, '以前安装焊接':0 };
     (rows || wrRows).forEach(function (r) {
         var t = r.type || 'weld';
         if (t === 'weld') {
@@ -5986,6 +5987,8 @@ function wrCalcSummary(rows) {
             if (wrNum(r['管径']) < 60.3 && wrNum(r['管径']) > 0) s['小寸'] += inch;
             if (String(r['备注'] || '').indexOf('丢失重焊') !== -1) s['丢失重焊'] += inch;
         } else if (t === 'bracket') {
+            // 以前安装：只更新支架状态，只计个数显示，不计安装/预制和重量
+            if (r['施工分类'] === '以前安装') { s['以前安装焊接'] += 1; return; }
             var kg = wrNum(wrRowWeight(r));
             if (r['施工分类'] === '支架预制') { s['支架预制'] += 1; s['预制重量'] += kg; }
             else { s['支架安装'] += 1; s['安装重量'] += kg; }
@@ -6004,6 +6007,7 @@ function wrRenderSummary() {
     if (s['管道预制']) tags.push('管道预制 ' + wrFmt(s['管道预制']) + '寸');
     if (s['支架安装']) tags.push('支架安装 ' + s['支架安装'] + '个');
     if (s['支架预制']) tags.push('支架预制 ' + s['支架预制'] + '个');
+    if (s['以前安装焊接']) tags.push('以前安装焊接 ' + s['以前安装焊接'] + '个');
     if (s['安装重量']) tags.push('安装重量 ' + wrFmt(s['安装重量']) + 'kg');
     if (s['预制重量']) tags.push('预制重量 ' + wrFmt(s['预制重量']) + 'kg');
     if (s['阀门']) tags.push('安装阀门 ' + s['阀门'] + '个');
@@ -6214,15 +6218,21 @@ function wrOpenPicker(field, rowIdx) {
         if (row) {
             var prevVal = row[field];
             if (field === '施工分类' && row.type === 'bracket' && row['施工分类'] !== val) {
-                var oldF = wrWeightField(row);           // 切换前的重量字段
-                var w = row[oldF];
-                if ((w == null || String(w).trim() === '') && row['重量kg'] != null) w = row['重量kg'];
-                row['施工分类'] = val;
-                var newF = wrWeightField(row);           // 切换后的重量字段
-                if (newF !== oldF) {
-                    row[oldF] = '';
-                    row[newF] = w || '';
-                    delete row['重量kg'];
+                if (val === '以前安装') {
+                    // 只更新支架状态，不计工作量：清空已自动填入的重量
+                    wrClearBracketWeight(row);
+                    row['施工分类'] = val;
+                } else {
+                    var oldF = wrWeightField(row);           // 切换前的重量字段
+                    var w = row[oldF];
+                    if ((w == null || String(w).trim() === '') && row['重量kg'] != null) w = row['重量kg'];
+                    row['施工分类'] = val;
+                    var newF = wrWeightField(row);           // 切换后的重量字段
+                    if (newF !== oldF) {
+                        row[oldF] = '';
+                        row[newF] = w || '';
+                        delete row['重量kg'];
+                    }
                 }
             } else {
                 row[field] = val;
@@ -6512,8 +6522,14 @@ function wrLoadDay(date) {
         var rec = day.filter(function (x) { return (x.submitter || '') === who; })[0] || null;
         if (rec) {
             // 服务器已有本人报表：把它记为基线，之后本地改动才能被识别为「未上传」
-            if (!isHist) wrSetBaseHash(date, rec.rows || [], rec.area, rec.welder, rec.helper,
-                rec.total_note != null ? rec.total_note : rec.totalNote);
+            // 基线要和填入后的行一致：过滤掉「以前安装」（这类行不回到工作量编辑表）
+            if (!isHist) {
+                var baseRows = (rec.rows || []).filter(function (r) {
+                    return !((r && r.type === 'bracket') && r['施工分类'] === '以前安装');
+                });
+                wrSetBaseHash(date, baseRows, rec.area, rec.welder, rec.helper,
+                    rec.total_note != null ? rec.total_note : rec.totalNote);
+            }
             wrFillFromRecord(rec, isHist);
             if (!isHist) wrSetUploadBtn();
         }
@@ -6873,7 +6889,11 @@ function wrFillFromRecord(rec, readonly, noData) {    wrReadonly = readonly;
         return;
     }
     if (rec && Array.isArray(rec.rows) && rec.rows.length) {
-        wrRows = rec.rows.map(function (r, i) {
+        // 「以前安装」行只用于更新支架状态、不计工作量：从报表填入时忽略，不回到工作量编辑表
+        var srcRows = rec.rows.filter(function (r) {
+            return !((r && r.type === 'bracket') && r['施工分类'] === '以前安装');
+        });
+        wrRows = srcRows.map(function (r, i) {
             var o = JSON.parse(JSON.stringify(r));
             o.type = o.type || 'weld';
             o['序号'] = String(i + 1);
