@@ -5746,12 +5746,6 @@ function wrFieldHtml(rowIdx, field, cls) {
     var click = (!wrReadonly && pickOnly) ? ' onclick="wrOpenPicker(\'' + field + '\',' + rowIdx + ')"' : '';
     var upper = pickOnly ? '' : ' oninput="this.value=this.value.toUpperCase()"';
     var blur = ' onblur="wrOnBlur(\'' + field + '\',this.value)"';
-    if (!wrReadonly && field === '管线号') {
-        click = ' onclick="wrLineFocus(' + rowIdx + ',this)" onfocus="wrLineFocus(' + rowIdx + ',this)"' +
-            ' oninput="this.value=this.value.toUpperCase();wrLineInput(' + rowIdx + ',this)"';
-        blur = ' onblur="wrLineBlur(' + rowIdx + ',this);wrOnBlur(\'' + field + '\',this.value)"';
-        upper = '';
-    }
     return '<div class="wr-field' + (cls ? ' ' + cls : '') + '">' +
         '<label class="wr-label">' + field + '</label>' +
         '<span class="wr-input-wrap"><input class="wr-input" data-row="' + rowIdx + '" data-field="' + field +
@@ -5849,6 +5843,21 @@ function wrPickLine(i, val) {
 }
 window.addEventListener('scroll', function () { wrLineClearSug(); }, true);
 window.addEventListener('resize', function () { wrLineClearSug(); });
+// 键盘弹起时把报工作量页聚焦的输入框滚到可视区中央，避免被键盘挡住
+document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    if (!t || !t.tagName || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
+    if (t.readOnly) return;
+    var isWr = (t.classList && t.classList.contains('wr-input')) || t.id === 'wrTotalNote' ||
+        (t.closest && t.closest('#subPageReport'));
+    if (!isWr) return;
+    function wrScrollToInput() {
+        try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+        catch (e1) { try { t.scrollIntoView(true); } catch (e2) {} }
+    }
+    setTimeout(wrScrollToInput, 300);   // 键盘开始弹起
+    setTimeout(wrScrollToInput, 700);   // 键盘弹起完成后再校一次
+});
 function wrRender() {
     wrLineClearSug();
     var box = document.getElementById('wrRows');
@@ -6107,8 +6116,11 @@ function wrPresetsFor(field, rowIdx) {
     }
     if (field === '管线号') {
         var si = row ? String(row['子项号'] || '').trim() : '';
-        var items = wrWithHistory('管线号', wrLineNosOf(si).map(function (v) { return { v: v, cn: '' }; }));
-        return { title: si ? (si + ' · 选择管线号') : '选择管线号（先选子项号）', items: items, search: true };
+        return {
+            title: si ? (si + ' · 选择管线号') : '选择管线号（先选子项号）',
+            items: wrLineNosOf(si).map(function (v) { return { v: v, cn: '' }; }),
+            search: true, pickOnly: true, tip: si ? '' : '请先选子项号'
+        };
     }
     if (field === '支架号') {
         var items = wrWithHistory('支架号', wrBracketsOf(row).map(function (v) { return { v: v, cn: '' }; }));
@@ -6700,8 +6712,17 @@ function wrViewRender() {
             html += '<div style="font-size:11px;color:var(--text-tertiary);padding:0 12px;">提交：' +
                 wrEsc(String(r.updated_at).replace('T', ' ').slice(0, 16)) + '</div>';
         }
-        html += '<div style="padding:6px 12px 2px;font-size:12px;color:var(--text-secondary);">' + wrViewSummary(r.summary) + '</div>';
-        if (r.total_note) html += '<div style="padding:0 12px 6px;font-size:12px;">总备注：' + wrEsc(r.total_note) + '</div>';
+        // 人员行：管工蓝 / 焊工绿 / 普工紫，没填灰字占位
+        var pplHtml = [['管工', r.fitter, 'rgba(59,130,246,.14)', '#3b82f6'],
+            ['焊工', r.welder, 'rgba(34,197,94,.14)', '#22c55e'],
+            ['普工', r.helper, 'rgba(168,85,247,.14)', '#a855f7']].map(function (p) {
+            var v = (p[1] == null ? '' : String(p[1]).trim());
+            if (!v) return '<span style="font-size:11px;padding:3px 8px;border-radius:6px;background:var(--bg-hover);color:var(--text-tertiary);">' + p[0] + '：未填</span>';
+            return '<span style="font-size:11px;padding:3px 8px;border-radius:6px;font-weight:600;background:' + p[2] + ';color:' + p[3] + ';">' + p[0] + '：' + wrEsc(v) + '</span>';
+        }).join('');
+        html += '<div style="display:flex;flex-wrap:wrap;gap:6px;padding:6px 12px 0;">' + pplHtml + '</div>';
+        html += '<div style="padding:6px 12px 2px;font-size:12px;font-weight:600;color:#3b82f6;">' + wrViewSummary(r.summary) + '</div>';
+        if (r.total_note) html += '<div style="padding:0 12px 6px;font-size:12px;font-weight:600;color:#f97316;">总备注：' + wrEsc(r.total_note) + '</div>';
         if (open) html += '<div style="overflow-x:auto;padding:0 8px 10px;">' + wrViewDetailHtml(rows) + '</div>';
         html += '</div>';
     });
@@ -6776,16 +6797,18 @@ function wrViewExport() {
             return;
         }
         var pubPath = '/storage/emulated/0/Download/' + filename;
-        if (wrNativeWriteText(pubPath, xml)) {
+        var eDl = wrNativeWriteText(pubPath, xml);
+        if (eDl == null) {
             showToast('✅ 已导出到 Download/' + filename + '（' + total + ' 条）');
         } else {
             // 公共 Download 写不进（分区存储）：写应用私有目录并自动打开，方便转发
             var docPath = plus.io.convertLocalFileSystemURL('_doc/') + filename;
-            if (wrNativeWriteText(docPath, xml)) {
+            var eDoc = wrNativeWriteText(docPath, xml);
+            if (eDoc == null) {
                 showToast('⚠️ Download 无权限，已保存到应用目录并打开');
                 try { plus.runtime.openFile(docPath); } catch (e2) {}
             } else {
-                showToast('❌ 写入失败：存储不可用');
+                showToast('❌ 写入失败：' + eDoc);
             }
         }
     } else {
@@ -6794,20 +6817,28 @@ function wrViewExport() {
     }
 }
 
-// Native.js 文本流写入（真机验证可行）；成功返回 true，失败静默返回 false 由调用方兜底
+// Native.js 文本流写入。大文本必须分段跨界（整串传 Java 会超桥接限制直接异常，
+// 表现为 Download 和 _doc 两条路都报"存储不可用"）。
+// 成功返回 null；失败返回错误信息，由调用方提示，便于真机排查。
 function wrNativeWriteText(path, text) {
+    var fos = null, osw = null;
     try {
         var StrCls = plus.android.importClass('java.lang.String');
         var OutputStreamWriter = plus.android.importClass('java.io.OutputStreamWriter');
         var FileOutputStream = plus.android.importClass('java.io.FileOutputStream');
-        var fos = new FileOutputStream(path);
-        var osw = new OutputStreamWriter(fos, 'UTF-8');
-        osw.write(new StrCls(text));
+        fos = new FileOutputStream(path);
+        osw = new OutputStreamWriter(fos, 'UTF-8');
+        var CHUNK = 32768;
+        for (var i = 0; i < text.length; i += CHUNK) {
+            osw.write(new StrCls(text.slice(i, i + CHUNK)));
+        }
         osw.close();
         fos.close();
-        return true;
+        return null;
     } catch (e) {
-        return false;
+        try { if (osw) osw.close(); } catch (e1) {}
+        try { if (fos) fos.close(); } catch (e2) {}
+        return (e && e.message) ? String(e.message) : '未知异常';
     }
 }
 
