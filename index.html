@@ -239,7 +239,7 @@
         .wr-card-del { margin-left: auto; color: var(--red-text); font-size: calc(11px * var(--font-scale)); cursor: pointer; }
         .wr-card-inner { padding: 10px; }
         .wr-seq { display: inline-block; background: var(--bg-hover); color: var(--text-secondary); border-radius: 4px; padding: 1px 6px; font-size: calc(11px * var(--font-scale)); font-weight: 400; }
-        .wr-row1 { display: grid; grid-template-columns: 80px 100px 36px 70px; gap: 4px; margin-bottom: 10px; }
+        .wr-row1 { display: grid; grid-template-columns: minmax(72px,1fr) minmax(88px,1.25fr) 36px 70px; gap: 4px; margin-bottom: 10px; }
         .wr-row7 { display: grid; grid-template-columns: 64px minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr); gap: 5px; }
         .wr-row3 { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border-light); }
         .wr-row3b { display: grid; grid-template-columns: minmax(0,0.6fr) minmax(0,0.85fr) minmax(0,1.3fr); gap: 8px 10px; margin-top: 8px; }
@@ -6115,7 +6115,10 @@ function wrPresetsFor(field, rowIdx) {
         return { title: '选择子项号', items: items, search: true, pickOnly: true };
     }
     if (field === '备注状态') {
-        return { title: '备注状态（只能选）', items: WR_STATUS_PRESETS.map(function (v) { return { v: v, cn: '' }; }), pickOnly: true };
+        // 「以前安装」只记录焊接后的状态，备注状态只允许「已焊接」
+        var sts = (row && row.type === 'bracket' && row['施工分类'] === '以前安装') ? ['已焊接'] : WR_STATUS_PRESETS;
+        return { title: sts.length === 1 ? '备注状态（以前安装 · 只能已焊接）' : '备注状态（只能选）',
+            items: sts.map(function (v) { return { v: v, cn: '' }; }), pickOnly: true };
     }
     if (field === '管线号') {
         var si = row ? String(row['子项号'] || '').trim() : '';
@@ -6219,9 +6222,10 @@ function wrOpenPicker(field, rowIdx) {
             var prevVal = row[field];
             if (field === '施工分类' && row.type === 'bracket' && row['施工分类'] !== val) {
                 if (val === '以前安装') {
-                    // 只更新支架状态，不计工作量：清空已自动填入的重量
+                    // 只更新支架状态，不计工作量：清空已自动填入的重量，备注状态锁为「已焊接」
                     wrClearBracketWeight(row);
                     row['施工分类'] = val;
+                    row['备注状态'] = '已焊接';
                 } else {
                     var oldF = wrWeightField(row);           // 切换前的重量字段
                     var w = row[oldF];

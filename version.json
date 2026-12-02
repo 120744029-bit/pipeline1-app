@@ -1,8 +1,8 @@
 {
-    "version": "4.4.31",
-    "updateTime": "2026-12-02 19:45:00",
+    "version": "4.4.32",
+    "updateTime": "2026-12-02 20:10:00",
     "dataUpdateTime": "2026-12-02 16:46:48",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "焊口行第一行列宽调整：子项号80/管线号100/页码36/管段号70px，管段号输入框在手机上能正常显示。",
-    "updatedAt": "2026-12-02 19:45"
+    "updateLog": "以前安装的支架备注状态只允许「已焊接」并自动带入；焊口行子项号/管线号改为自适应列宽（大屏变宽，页码/管段号固定）。",
+    "updatedAt": "2026-12-02 20:10"
 }
