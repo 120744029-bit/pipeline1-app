@@ -1361,7 +1361,6 @@
 
 <!-- 独立热更新哨兵：先于业务脚本加载，业务代码崩溃也能把新版本拉下来 -->
 <script src="update-guard.js"></script>
-<script src="xlsx.full.min.js"></script>
 
 <script>
 // ============================================================
@@ -6728,8 +6727,45 @@ function wrViewRender() {
     });
     list.innerHTML = html;
 }
+// ===== 导出：手写 XML Spreadsheet 2003 生成器（不再依赖 xlsx.full.min.js，wgt 瘦身 300KB+）=====
+function wrXmlEsc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\r?\n/g, '&#10;');
+}
+// sheets: [{name, headers, rows(二维字符串数组)}] → xlml 文本（多 sheet + 列宽 + 表头加粗底色）
+function wrXlsXml(sheets) {
+    var xml = '<?xml version="1.0"?>\n<?mso-application progid="Excel.Sheet"?>\n' +
+        '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"' +
+        ' xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+        '<Styles><Style ss:ID="h"><Font ss:Bold="1"/><Interior ss:Color="#DDEBF7" ss:Pattern="Solid"/></Style></Styles>';
+    sheets.forEach(function (sh) {
+        // 列宽：按内容估字符宽（中文算 2），字符宽 ×5.7 ≈ Excel 的磅宽
+        var widths = sh.headers.map(function (h, i) {
+            var w = String(h).length * 1.2 + 4;
+            sh.rows.forEach(function (r) {
+                var v = r[i] == null ? '' : String(r[i]);
+                var len = 0;
+                for (var k = 0; k < v.length; k++) len += v.charCodeAt(k) > 127 ? 2 : 1;
+                if (len + 2 > w) w = len + 2;
+            });
+            return Math.round(Math.min(Math.max(w, 6), 60) * 5.7);
+        });
+        xml += '<Worksheet ss:Name="' + wrXmlEsc(sh.name) + '"><Table>';
+        widths.forEach(function (pt) { xml += '<Column ss:Width="' + pt + '"/>'; });
+        xml += '<Row>' + sh.headers.map(function (h) {
+            return '<Cell ss:StyleID="h"><Data ss:Type="String">' + wrXmlEsc(h) + '</Data></Cell>';
+        }).join('') + '</Row>';
+        sh.rows.forEach(function (r) {
+            xml += '<Row>' + sh.headers.map(function (_, i) {
+                return '<Cell><Data ss:Type="String">' + wrXmlEsc(r[i]) + '</Data></Cell>';
+            }).join('') + '</Row>';
+        });
+        xml += '</Table></Worksheet>';
+    });
+    xml += '</Workbook>';
+    return xml;
+}
 function wrViewExport() {
-    if (typeof XLSX === 'undefined') { showToast('❌ xlsx 库未加载'); return; }
     var types = [
         { t: 'weld', name: '焊口', cols: WR_VIEW_COLS.weld },
         { t: 'bracket', name: '支架', cols: WR_VIEW_COLS.bracket },
@@ -6763,39 +6799,13 @@ function wrViewExport() {
         return { name: cfg.name, headers: headers, rows: rows };
     });
     if (!any) { showToast(wrViewDate + ' 没有可导出的明细'); return; }
-    var wb = XLSX.utils.book_new();
     var total = 0;
-    sheets.forEach(function (sh) {
-        var aoa = [sh.headers];
-        sh.rows.forEach(function (r) {
-            aoa.push(sh.headers.map(function (_, i) { return { v: (r[i] == null ? '' : String(r[i])), t: 's' }; }));
-        });
-        var ws = XLSX.utils.aoa_to_sheet(aoa);
-        ws['!cols'] = sh.headers.map(function (_, i) {
-            var w = String(sh.headers[i]).length * 1.2 + 4;
-            sh.rows.forEach(function (r) {
-                var v = r[i] == null ? '' : String(r[i]);
-                var len = 0;
-                for (var k = 0; k < v.length; k++) len += v.charCodeAt(k) > 127 ? 2 : 1;
-                if (len + 2 > w) w = len + 2;
-            });
-            return { wch: Math.min(Math.max(Math.round(w), 6), 60) };
-        });
-        XLSX.utils.book_append_sheet(wb, ws, sh.name);
-        total += sh.rows.length;
-    });
-    // APP 里这个 WebView 的 plus.io 不支持 Blob 写入、Native.js byte[] 跨界为 null（真机实测）。
-    // 可行方案（真机验证）：xlml 纯文本多 sheet + Native.js OutputStreamWriter 写文本流。
-    // 扩展名 .xls（XML Spreadsheet 2003 格式，Excel/WPS 双击直接打开，3 个 sheet + 列宽都在）。
+    sheets.forEach(function (sh) { total += sh.rows.length; });
+    var xml = wrXlsXml(sheets);
+    // XML Spreadsheet 2003：扩展名 .xls，Excel/WPS 双击直接打开，3 个 sheet + 列宽 + 表头加粗都在。
+    // APP 里这个 WebView 的 plus.io 不支持 Blob 写入（真机实测），用 wrNativeWriteText 分段跨桥写文本流。
     var filename = '工作量报表_' + wrViewDate + '.xls';
     if (IS_APP) {
-        var xml;
-        try {
-            xml = XLSX.write(wb, { bookType: 'xlml', type: 'string' });
-        } catch (e) {
-            showToast('❌ 导出失败：' + (e && e.message));
-            return;
-        }
         var pubPath = '/storage/emulated/0/Download/' + filename;
         var eDl = wrNativeWriteText(pubPath, xml);
         if (eDl == null) {
@@ -6812,7 +6822,13 @@ function wrViewExport() {
             }
         }
     } else {
-        XLSX.writeFile(wb, filename.replace(/\.xls$/, '.xlsx'));
+        var blob = new Blob(['\ufeff' + xml], { type: 'application/vnd.ms-excel' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); if (a.parentNode) a.parentNode.removeChild(a); }, 2000);
         showToast('✅ 已导出 ' + total + ' 条');
     }
 }
