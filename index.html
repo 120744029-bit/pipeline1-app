@@ -2333,7 +2333,7 @@ function comDotSave(id, status) {
     };
     fetch(API_BASE_URL + '/kv?action=save-commission', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-App-Token': 'pd-app-f174c8613578189b', 'Authorization': 'Bearer ' + ((typeof authToken !== 'undefined' && authToken) || '') },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
     }).then(function (r) { return r.json(); }).then(function (j) {
         if (!j || !j.success) { showToast('写入失败：' + ((j && j.message) || '接口异常')); return; }
