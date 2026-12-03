@@ -1167,6 +1167,7 @@
                 <div style="font-size:15px;font-weight:600;">RT 委托单 <span id="comTotal" style="font-size:12px;color:var(--text-secondary);"></span></div>
                 <button onclick="comLoad(true)" style="padding:5px 12px;border:1px solid var(--border-light);background:var(--bg-card);color:var(--text-primary);border-radius:4px;font-size:12px;">🔄 刷新</button>
             </div>
+            <div id="comSubTabs" style="display:flex;gap:6px;margin-bottom:10px;"></div>
             <input id="comSearch" type="text" placeholder="搜索 管线号 / 焊口号 / 焊工号" oninput="comRender()" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--border-light);background:var(--bg-card);color:var(--text-primary);border-radius:6px;font-size:13px;">
             <div id="comFilters" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px;"></div>
             <div id="comDateWrap" style="display:none;flex-wrap:wrap;gap:6px;margin:6px 0 10px;padding:8px;background:var(--bg-card);border:1px solid var(--border-light);border-radius:6px;"></div>
@@ -2193,12 +2194,15 @@ function restoreScrollTop(pos) {
         requestAnimationFrame(apply);
     });
 }
-// ============ 委托单（静态库 commission.json + 动态库点口状态） ============
+// ============ 委托单（静态库 commission.json + 动态库点口/返修状态） ============
 var COM_URL = BASE + '/commission.json';
 var comItems = [];
 var comLive = {};        // 动态库点口 { id: {状态,日期,user} }
+var comRepair = {};      // 动态库返修 { id: {状态,日期,user,历史} }
 var comLoaded = false;
+var comSub = '';         // '' = RT委托 | 'repair' = RT返修
 var comFilter = '';      // '' | 已点 | 未点
+var comRepairFilter = '';// '' | 未返修 | 已返修 | 返修已点
 var comDate = '';        // 表里的日期 yyyy.mm.dd
 
 function comId(r) {
@@ -2212,6 +2216,18 @@ function comDot(r) {
     if (s && s !== '未点') return { s: s, d: r['点口日期'] || '', u: r['点口操作人'] || '', src: 'static' };
     return { s: '', d: '', u: '', src: '' };
 }
+function comNeedRepair(r) {
+    var rt = String(r['RT状态'] || '');
+    return !!rt && rt !== '合格';
+}
+function comRepairOf(r) {
+    var id = comId(r), live = comRepair[id];
+    if (live && live['状态']) return { s: live['状态'], d: live['日期'] || '', u: live.user || '', hist: live['历史'] || [], src: 'live' };
+    var s = r['返修状态'] || '';
+    if (s) return { s: s, d: r['返修日期'] || '', u: r['返修操作人'] || '', hist: r['返修历史'] || [], src: 'static' };
+    if (comNeedRepair(r)) return { s: '未返修', d: '', u: '', hist: [], src: '' };
+    return { s: '', d: '', u: '', hist: [], src: '' };
+}
 function comEsc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -2219,11 +2235,13 @@ function comLoad(force) {
     if (comLoaded && !force) { comRender(); return; }
     var jobs = [
         fetch(COM_URL + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; }),
-        fetch(API_BASE_URL + '/kv?action=get-commission&t=' + Date.now()).then(function (r) { return r.json(); }).catch(function () { return null; })
+        fetch(API_BASE_URL + '/kv?action=get-commission&t=' + Date.now()).then(function (r) { return r.json(); }).catch(function () { return null; }),
+        fetch(API_BASE_URL + '/kv?action=get-repair&t=' + Date.now()).then(function (r) { return r.json(); }).catch(function () { return null; })
     ];
     Promise.all(jobs).then(function (res) {
         comItems = (res[0] && Array.isArray(res[0].items)) ? res[0].items : [];
         comLive = (res[1] && res[1].success && res[1].data) ? res[1].data : {};
+        comRepair = (res[2] && res[2].success && res[2].data) ? res[2].data : {};
         comLoaded = true;
         comRender();
     });
@@ -2237,18 +2255,37 @@ function comRender() {
     var dateList = Object.keys(dates).sort().reverse();
     if (comDate && dateList.indexOf(comDate) === -1) comDate = '';
 
-    var filters = [{ k: '', n: '全部' }, { k: '已点', n: '已点' }, { k: '未点', n: '未点' }];
+    var repairN = comItems.filter(comNeedRepair).length;
+    var admin = isAdmin();
+    var subTabs = document.getElementById('comSubTabs');
+    if (subTabs) {
+        var defs = [{ k: '', n: 'RT委托', c: comItems.length }, { k: 'repair', n: 'RT返修', c: repairN }];
+        subTabs.innerHTML = defs.map(function (f) {
+            var on = comSub === f.k;
+            return '<button onclick="comSubSet(\'' + f.k + '\')" style="flex:1;padding:7px 0;border-radius:6px;font-size:13px;border:1px solid ' +
+                (on ? 'transparent' : 'var(--border-light)') + ';background:' + (on ? '#185FA5' : 'var(--bg-card)') +
+                ';color:' + (on ? '#fff' : 'var(--text-secondary)') + ';">' + f.n + ' ' + f.c + '</button>';
+        }).join('');
+    }
+
+    var filters;
+    if (comSub === 'repair') {
+        filters = [{ k: '', n: '全部' }, { k: '未返修', n: '未返修' }, { k: '已返修', n: '已返修' }];
+        if (admin) filters.push({ k: '返修已点', n: '返修已点' });
+    } else {
+        filters = [{ k: '', n: '全部' }, { k: '已点', n: '已点' }, { k: '未点', n: '未点' }];
+    }
     document.getElementById('comFilters').innerHTML = filters.map(function (f) {
-        var n = f.k ? comItems.filter(function (r) {
-            var d = comDot(r).s;
-            return f.k === '已点' ? d === '已点' : d !== '已点';
-        }).length : comItems.length;
-        var on = comFilter === f.k;
-        return '<button onclick="comFilterSet(\'' + f.k + '\')" style="padding:4px 11px;border-radius:99px;font-size:12px;border:1px solid ' +
+        var k = f.k;
+        var n = !k ? comItems.length : (comSub === 'repair'
+            ? comItems.filter(function (r) { return comNeedRepair(r) && comRepairOf(r).s === k; }).length
+            : comItems.filter(function (r) { var d = comDot(r).s; return k === '已点' ? d === '已点' : d !== '已点'; }).length);
+        var on = (comSub === 'repair' ? comRepairFilter : comFilter) === k;
+        return '<button onclick="' + (comSub === 'repair' ? 'comRepairFilterSet' : 'comFilterSet') + '(\'' + k + '\')" style="padding:4px 11px;border-radius:99px;font-size:12px;border:1px solid ' +
             (on ? 'transparent' : 'var(--border-light)') + ';background:' + (on ? '#185FA5' : 'var(--bg-card)') +
             ';color:' + (on ? '#fff' : 'var(--text-secondary)') + ';">' + f.n + ' ' + n + '</button>';
     }).join('') + '<button onclick="comToggleDates()" style="padding:4px 11px;border-radius:99px;font-size:12px;border:1px solid ' +
-        (comDate ? 'transparent' : 'var(--border-light)') + ';background:' + (comDate ? '#185FA5' : 'var(--bg-card)') +
+        (comDate ? 'transparent' : 'var(--border-light)') + ';background:' + (comDate ? '#854F0B' : 'var(--bg-card)') +
         ';color:' + (comDate ? '#fff' : 'var(--text-secondary)') + ';">日期 ' + (comDate ? comDate.slice(5) : '全部') + ' ▾</button>';
 
     var dw = document.getElementById('comDateWrap');
@@ -2266,41 +2303,56 @@ function comRender() {
 
     var list = comItems.filter(function (r) {
         if (comDate && String(r['日期'] || '') !== comDate) return false;
-        var d = comDot(r).s;
-        if (comFilter === '已点' && d !== '已点') return false;
-        if (comFilter === '未点' && d === '已点') return false;
+        if (comSub === 'repair') {
+            if (!comNeedRepair(r)) return false;
+            var rp = comRepairOf(r).s;
+            if (comRepairFilter && rp !== comRepairFilter) return false;
+            if (!admin && rp === '返修已点') return false;   // 游客看不到返修已点
+        } else {
+            var d = comDot(r).s;
+            if (comFilter === '已点' && d !== '已点') return false;
+            if (comFilter === '未点' && d === '已点') return false;
+        }
         if (!q) return true;
         return ['图纸号', '管线号', '焊口号', '焊工号'].some(function (k) { return String(r[k] || '').toUpperCase().indexOf(q) !== -1; });
     });
-    document.getElementById('comTotal').textContent = comItems.length + ' 份';
+    document.getElementById('comTotal').textContent = (comSub === 'repair' ? repairN : comItems.length) + ' 份';
     if (!list.length) { box.innerHTML = '<div style="padding:30px 0;text-align:center;color:var(--text-secondary);font-size:13px;">没有符合条件的委托</div>'; return; }
 
     // 字段分色（常驻）
     var C_DRAW = '#85B7EB', C_PAGE = '#EF9F27', C_LINE = '#5DCAA5', C_WELD = '#AFA9EC';
     var C_DIA = '#F0997B', C_WORKER = '#ED93B1', C_DATE = 'var(--text-secondary)';
     var C_RTOK = '#97C459', C_RTBAD = '#EF9F27', C_DONE = '#5DCAA5', C_TODO = '#E24B4A';
-    box.innerHTML = list.slice(0, 400).map(function (r, i) {
-        var d = comDot(r);
+    box.innerHTML = list.slice(0, 400).map(function (r) {
+        var d = comDot(r), rp = comRepairOf(r);
         var rt = String(r['RT状态'] || '');
         var rtColor = (rt === '合格') ? C_RTOK : C_RTBAD;
         var dotColor = d.s === '已点' ? C_DONE : C_TODO;
         var dotText = d.s === '已点' ? ('已点 ' + d.d) : '未点';
         var id = comId(r);
         var canUndo = d.src === 'live';
+        var rpColor = rp.s === '返修已点' ? C_DONE : (rp.s === '已返修' ? C_RTBAD : C_TODO);
+        var rpText = rp.s ? (rp.s + (rp.d ? ' ' + rp.d : '')) : '—';
+        var rpLine = '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;font-size:11px;">' +
+            '<span style="color:var(--text-secondary);">返修历史 ' + (rp.hist.length ? comEsc(rp.hist.map(function (h) { return h['状态'] + ' ' + h['日期']; }).join(' → ')) : '—') + '</span>' +
+            '<span onclick="comRepairTap(\'' + comEsc(id) + '\')" style="color:' + rpColor + ';font-weight:600;cursor:pointer;">' + comEsc(rpText) + ' ›</span></div>';
         return '<div style="background:var(--bg-card);border:1px solid var(--border-light);border-radius:8px;padding:10px 11px;margin-bottom:8px;">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-            '<span onclick="comOpenDrawing(\'' + comEsc(r['图纸号'] || '') + '\')" style="color:' + C_DRAW + ';font-size:12px;font-weight:600;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + comEsc(r['图纸号'] || '—') + '</span>' +
+            '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
+            '<span onclick="comOpenDrawing(\'' + comEsc(r['图纸号'] || '') + '\')" style="color:' + C_DRAW + ';font-size:12px;font-weight:600;cursor:pointer;min-width:0;flex:1;white-space:normal;word-break:break-all;overflow-wrap:anywhere;line-height:1.35;">' + comEsc(r['图纸号'] || '—') + '</span>' +
             '<span style="color:' + C_PAGE + ';font-size:12px;flex-shrink:0;">' + comEsc(r['图纸页码'] || '') + '</span></div>' +
             '<div style="font-size:13px;margin-top:4px;color:var(--text-primary);"><span style="color:' + C_LINE + ';">' + comEsc(r['管线号'] || '') + '</span> · <span style="color:' + C_WELD + ';font-weight:600;">' + comEsc(r['焊口号'] || '') + '</span></div>' +
             '<div style="font-size:11px;margin-top:4px;"><span style="color:' + C_DIA + ';">直径 ' + comEsc(r['直径'] || '') + '</span> · <span style="color:' + C_WORKER + ';">焊工 ' + comEsc(r['焊工号'] || '') + '</span> · <span style="color:' + C_DATE + ';">' + comEsc(r['日期'] || '') + '</span></div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px;padding-top:7px;border-top:1px solid var(--border-light);font-size:11px;">' +
             '<span style="color:' + rtColor + ';">RT状态 ' + comEsc(rt || '—') + '</span>' +
             '<span onclick="comDotTap(\'' + comEsc(id) + '\')" style="color:' + dotColor + ';font-weight:600;cursor:pointer;">' + dotText + '</span></div>' +
+            (comNeedRepair(r) ? rpLine : '') +
             (canUndo ? '<div style="text-align:right;font-size:10px;color:var(--text-secondary);margin-top:3px;">动态库 · 点击可撤销</div>' : '') +
             '</div>';
     }).join('') + (list.length > 400 ? '<div style="text-align:center;font-size:12px;color:var(--text-secondary);padding:10px;">仅显示前 400 条，请用筛选缩小范围</div>' : '');
 }
+function comSubSet(k) { comSub = k; comFilter = ''; comRepairFilter = ''; comRender(); }
 function comFilterSet(k) { comFilter = k; comRender(); }
+function comRepairFilterSet(k) { comRepairFilter = k; comRender(); }
 function comToggleDates() {
     var dw = document.getElementById('comDateWrap');
     dw.dataset.open = dw.dataset.open === '1' ? '0' : '1';
@@ -2343,7 +2395,64 @@ function comDotSave(id, status) {
         comRender();
     }).catch(function (e) { showToast('写入失败：' + (e.message || e)); });
 }
-
+function comRepairTap(id) {
+    var r = comItems.filter(function (x) { return comId(x) === id; })[0];
+    if (!r || !comNeedRepair(r)) return;
+    var rp = comRepairOf(r), admin = isAdmin();
+    var next, who = (authUser && authUser.name) || currentUser || '';
+    if (rp.s === '未返修' || !rp.s) {
+        next = '已返修';
+        if (!admin) {
+            if (typeof prompt !== 'function') { showToast('当前环境无法输入姓名'); return; }
+            who = String(prompt('返修完成，请输入你的姓名', who) || '').trim();
+            if (!who) { showToast('请输入姓名后再提交'); return; }
+        } else {
+            var msg0 = '确认这口已经返修完成？\n自动追加日期并记为「已返修」';
+            if (typeof plus !== 'undefined' && plus.nativeUI && plus.nativeUI.confirm) {
+                plus.nativeUI.confirm(msg0, function (e) { if (e.index === 0) comRepairSave(id, '已返修', who || '管理员'); }, '返修状态', ['确定', '取消']);
+                return;
+            }
+            if (!confirm(msg0)) return;
+            who = who || '管理员';
+        }
+    } else if (rp.s === '已返修') {
+        if (!admin) { showToast('此操作需要管理员登录'); return; }
+        var msg1 = '焊工已返修，确认点口通过？\n自动追加日期并记为「返修已点」';
+        if (typeof plus !== 'undefined' && plus.nativeUI && plus.nativeUI.confirm) {
+            plus.nativeUI.confirm(msg1, function (e) { if (e.index === 0) comRepairSave(id, '返修已点', who || '管理员'); }, '返修状态', ['确定', '取消']);
+            return;
+        }
+        if (!confirm(msg1)) return;
+        who = who || '管理员';
+    } else {
+        if (!admin) { showToast('此操作需要管理员登录'); return; }
+        var msg2 = '返修口没有通过，退回「未返修」？\n自动追加日期';
+        if (typeof plus !== 'undefined' && plus.nativeUI && plus.nativeUI.confirm) {
+            plus.nativeUI.confirm(msg2, function (e) { if (e.index === 0) comRepairSave(id, '未返修', who || '管理员'); }, '返修状态', ['确定', '取消']);
+            return;
+        }
+        if (!confirm(msg2)) return;
+        who = who || '管理员';
+    }
+    comRepairSave(id, next, who);
+}
+function comRepairSave(id, status, user) {
+    var rp = comRepair[id] || { '历史': [] };
+    var date = new Date().toISOString().slice(0, 10);
+    var payload = { id: id, status: status, date: date, user: user || '', history: rp['历史'] || [] };
+    fetch(API_BASE_URL + '/kv?action=save-repair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.success) { showToast('写入失败：' + ((j && j.message) || '接口异常')); return; }
+        var hist = (rp['历史'] || []).slice();
+        hist.push({ '状态': status, '日期': date, user: user || '' });
+        comRepair[id] = { '状态': status, '日期': date, user: user || '', '历史': hist };
+        showToast('✅ ' + status + '（' + date + '）');
+        comRender();
+    }).catch(function (e) { showToast('写入失败：' + (e.message || e)); });
+}
 function switchPage(page) {
     // 先把「正在离开的页面」的位置存起来（含底部 Tab 与它的子 Tab）
     pageScrollTop[currentPage] = currentScrollTop();
@@ -2436,6 +2545,15 @@ function loadStaticLibs() {
     });
 }
 
+var SUBITEM_SEL_KEY = 'pipelineSubItemSel';
+function subItemRestore() {
+    var sel = document.getElementById('subItemSelect');
+    if (!sel) return;
+    var v = lsGet(SUBITEM_SEL_KEY, '');
+    var found = false;
+    for (var i = 0; i < sel.options.length; i++) { if (sel.options[i].value === v) { found = true; break; } }
+    sel.value = found ? v : '';
+}
 function loadSubItems() {
     var select = document.getElementById('subItemSelect');
     var cached = lsGet('staticSubItemsCache', null);
@@ -2443,6 +2561,7 @@ function loadSubItems() {
         var html = '<option value="">全部</option>';
         cached.forEach(function(s) { html += '<option value="' + escapeHtml(s) + '">' + escapeHtml(s) + '</option>'; });
         select.innerHTML = html;
+        subItemRestore();
     }
 
     return fetch(SUBITEMS_URL + '?t=' + Date.now())
@@ -2452,6 +2571,7 @@ function loadSubItems() {
                 var html = '<option value="">全部</option>';
                 items.forEach(function(s) { html += '<option value="' + escapeHtml(s) + '">' + escapeHtml(s) + '</option>'; });
                 select.innerHTML = html;
+                subItemRestore();
                 lsSet('staticSubItemsCache', items);
             }
         })
@@ -2469,10 +2589,13 @@ function populateSubItemsFromPipeline() {
     var html = '<option value="">全部</option>';
     items.forEach(function(s) { html += '<option value="' + s + '">' + s + '</option>'; });
     select.innerHTML = html;
+    subItemRestore();
 }
 function onSubItemChange() {
+    var v = document.getElementById('subItemSelect').value;
+    lsSet(SUBITEM_SEL_KEY, v);
     var q = pipelineInput.value.trim();
-    if (q || document.getElementById('subItemSelect').value) searchPipeline();
+    if (q || v) searchPipeline();
 }
 function clearPipelineInput() {
     pipelineInput.value = '';

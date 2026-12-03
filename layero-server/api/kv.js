@@ -78,6 +78,12 @@ export async function handler(req, res) {
     const { action } = req.query;
   if (!_checkApp(req, res)) return;
   if (['save-commission', 'delete-commission'].indexOf(action) !== -1 && !_needAdmin(req, res)) return;
+  // 返修：游客只能写「已返修」，其余状态（返修已点/退回未返修）需管理员
+  if (action === 'save-repair') {
+    const rst = (req.body && req.body.status) || '';
+    if (rst !== '已返修' && !_needAdmin(req, res)) return;
+  }
+  if (action === 'delete-repair' && !_needAdmin(req, res)) return;
 
     try {
         const { url: UPSTASH_URL, token: UPSTASH_TOKEN } = getKvEnv();
@@ -290,6 +296,74 @@ export async function handler(req, res) {
             if (!id) return res.status(400).json({ success: false, message: '缺少 id' });
             await httpsGet(`${UPSTASH_URL}/del/${encodeURIComponent('点口_' + id)}`, authHeaders);
             return res.status(200).json({ success: true, message: '已删除点口记录' });
+        }
+
+        // ============================================================
+        // 返修状态（动态库）：游客可写「已返修」，其余状态需管理员
+        // key = 返修_<id>；历史 = [{状态,日期,user}]
+        // ============================================================
+        if (action === 'save-repair') {
+            if (req.method !== 'POST') return res.status(405).json({ success: false, message: '仅支持 POST' });
+            const { id, status, date, user, history } = req.body || {};
+            if (!id) return res.status(400).json({ success: false, message: '缺少 id' });
+            if (['未返修', '已返修', '返修已点'].indexOf(status) === -1) return res.status(400).json({ success: false, message: '状态只能是 未返修/已返修/返修已点' });
+            const today = new Date().toISOString().slice(0, 10);
+            let hist = Array.isArray(history) ? history.slice(-19) : [];
+            const last = hist[hist.length - 1];
+            if (!last || last['状态'] !== status || last['日期'] !== (date || today)) {
+                hist.push({ '状态': status, '日期': date || today, user: user || '' });
+            }
+            const data = { id, status, date: date || today, user: user || '', history: hist, time: Date.now() };
+            const saveRes = await httpsPost(
+                `${UPSTASH_URL}/set/${encodeURIComponent('返修_' + id)}`,
+                { ...authHeaders, 'Content-Type': 'application/json' },
+                JSON.stringify(JSON.stringify(data))
+            );
+            return res.status(200).json({ success: saveRes.status === 200, message: '返修状态已写入' });
+        }
+
+        if (action === 'get-repair') {
+            const keysRes = await httpsGet(`${UPSTASH_URL}/keys/${encodeURIComponent('返修_*')}`, authHeaders);
+            let keys = [];
+            try { const j = JSON.parse(keysRes.body); if (j && Array.isArray(j.result)) keys = j.result; } catch (e) {}
+            const result = {};
+            const BATCH = 100;
+            for (let i = 0; i < keys.length; i += BATCH) {
+                const batch = keys.slice(i, i + BATCH);
+                const mgetRes = await httpsGet(`${UPSTASH_URL}/mget/${batch.map(k => encodeURIComponent(k)).join('/')}`, authHeaders);
+                let vals = [];
+                try { const j = JSON.parse(mgetRes.body); if (j && Array.isArray(j.result)) vals = j.result; } catch (e) {}
+                batch.forEach((k, idx) => {
+                    let v = vals[idx];
+                    if (v == null) return;
+                    try { if (typeof v === 'string') v = JSON.parse(v); if (typeof v === 'string') v = JSON.parse(v); } catch (e) { return; }
+                    if (v && v.id) result[v.id] = { '状态': v.status || '', '日期': v.date || '', user: v.user || '', '历史': Array.isArray(v.history) ? v.history : [] };
+                });
+            }
+            return res.status(200).json({ success: true, data: result });
+        }
+
+        if (action === 'delete-repair') {
+            const { id } = req.query;
+            if (!id) return res.status(400).json({ success: false, message: '缺少 id' });
+            await httpsGet(`${UPSTASH_URL}/del/${encodeURIComponent('返修_' + id)}`, authHeaders);
+            return res.status(200).json({ success: true, message: '已删除返修记录' });
+        }
+
+        if (action === 'clear-commission') {
+            if (req.method !== 'POST') return res.status(405).json({ success: false, message: '仅支持 POST' });
+            const { confirm } = req.body || {};
+            if (confirm !== 'CLEAR') return res.status(400).json({ success: false, message: '缺少确认参数 confirm=CLEAR' });
+            let deleted = 0;
+            for (const prefix of ['点口_', '返修_']) {
+                const keysRes = await httpsGet(`${UPSTASH_URL}/keys/${encodeURIComponent(prefix + '*')}`, authHeaders);
+                let keys = [];
+                try { const j = JSON.parse(keysRes.body); if (j && Array.isArray(j.result)) keys = j.result; } catch (e) {}
+                for (const k of keys) {
+                    try { await httpsGet(`${UPSTASH_URL}/del/${encodeURIComponent(k)}`, authHeaders); deleted++; } catch (e) {}
+                }
+            }
+            return res.status(200).json({ success: true, message: '已清除动态库', deleted });
         }
 
         if (action === 'flush-db') {
