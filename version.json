@@ -1,7 +1,7 @@
 {
     "version": "4.4.34",
     "updateTime": "2026-12-03 16:55:00",
-    "dataUpdateTime": "2026-12-03 12:58:53",
+    "dataUpdateTime": "2026-12-03 13:51:31",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
     "updateLog": "统一软件更新：移除APP内弹窗确认下载安装流程，只保留哨兵静默更新（主备站切换+下载重试），不再弹两次更新提示；版本号与缓存信息显示保留。",
     "updatedAt": "2026-12-03 16:55"
