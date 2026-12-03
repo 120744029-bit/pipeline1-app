@@ -1,7 +1,7 @@
 {
     "version": "4.4.36",
     "updateTime": "2026-12-03 18:45:00",
-    "dataUpdateTime": "2026-12-03 19:33:45",
+    "dataUpdateTime": "2026-12-03 21:17:18",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
     "updateLog": "委托拆分为RT委托/RT返修双页签，返修状态三态流转带日期历史（游客只能填名字选已返修）；图纸号过长自动换行；管线查询子项号选择缓存。",
     "updatedAt": "2026-12-03 18:45"
