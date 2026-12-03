@@ -77,7 +77,7 @@ export async function handler(req, res) {
 
     const { action } = req.query;
   if (!_checkApp(req, res)) return;
-  if ([].indexOf(action) !== -1 && !_needAdmin(req, res)) return;
+  if (['save-commission', 'delete-commission'].indexOf(action) !== -1 && !_needAdmin(req, res)) return;
 
     try {
         const { url: UPSTASH_URL, token: UPSTASH_TOKEN } = getKvEnv();
@@ -241,6 +241,57 @@ export async function handler(req, res) {
         }
 
         // ============ 清空整库 ============
+        // ============================================================
+        // 委托单点口状态（动态库）：管理员可写，读不限
+        // key = 点口_<id>；id 由 图纸号|管线号|焊口号|直径|焊工号|日期 组成
+        // ============================================================
+        if (action === 'save-commission') {
+            if (req.method !== 'POST') return res.status(405).json({ success: false, message: '仅支持 POST' });
+            const { id, status, date, user } = req.body || {};
+            if (!id) return res.status(400).json({ success: false, message: '缺少 id' });
+            if (status !== '已点' && status !== '未点') return res.status(400).json({ success: false, message: '状态只能是 已点/未点' });
+            const key = `点口_${id}`;
+            if (status === '未点') {
+                await httpsGet(`${UPSTASH_URL}/del/${encodeURIComponent(key)}`, authHeaders);
+                return res.status(200).json({ success: true, message: '已撤销点口' });
+            }
+            const data = { id, status, date: date || new Date().toISOString().slice(0, 10), user: user || '', time: Date.now() };
+            const saveRes = await httpsPost(
+                `${UPSTASH_URL}/set/${encodeURIComponent(key)}`,
+                { ...authHeaders, 'Content-Type': 'application/json' },
+                JSON.stringify(JSON.stringify(data))
+            );
+            return res.status(200).json({ success: saveRes.status === 200, message: '点口状态已写入' });
+        }
+
+        if (action === 'get-commission') {
+            const keysRes = await httpsGet(`${UPSTASH_URL}/keys/${encodeURIComponent('点口_*')}`, authHeaders);
+            let keys = [];
+            try { const j = JSON.parse(keysRes.body); if (j && Array.isArray(j.result)) keys = j.result; } catch (e) {}
+            const result = {};
+            const BATCH = 100;
+            for (let i = 0; i < keys.length; i += BATCH) {
+                const batch = keys.slice(i, i + BATCH);
+                const mgetRes = await httpsGet(`${UPSTASH_URL}/mget/${batch.map(k => encodeURIComponent(k)).join('/')}`, authHeaders);
+                let vals = [];
+                try { const j = JSON.parse(mgetRes.body); if (j && Array.isArray(j.result)) vals = j.result; } catch (e) {}
+                batch.forEach((k, idx) => {
+                    let v = vals[idx];
+                    if (v == null) return;
+                    try { if (typeof v === 'string') v = JSON.parse(v); if (typeof v === 'string') v = JSON.parse(v); } catch (e) { return; }
+                    if (v && v.id) result[v.id] = { '状态': v.status || '已点', '日期': v.date || '', user: v.user || '' };
+                });
+            }
+            return res.status(200).json({ success: true, data: result });
+        }
+
+        if (action === 'delete-commission') {
+            const { id } = req.query;
+            if (!id) return res.status(400).json({ success: false, message: '缺少 id' });
+            await httpsGet(`${UPSTASH_URL}/del/${encodeURIComponent('点口_' + id)}`, authHeaders);
+            return res.status(200).json({ success: true, message: '已删除点口记录' });
+        }
+
         if (action === 'flush-db') {
             if (req.method !== 'POST') return res.status(405).json({ success: false, message: '仅支持 POST' });
             const { confirm } = req.body || {};

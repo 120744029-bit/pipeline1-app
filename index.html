@@ -1160,6 +1160,20 @@
         </div>
     </div>
 
+    <!-- ============ 委托单（静态库 commission.json + 动态库点口） ============ -->
+    <div id="pageCommission" class="page-mode">
+        <div style="padding:12px 16px 0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <div style="font-size:15px;font-weight:600;">RT 委托单 <span id="comTotal" style="font-size:12px;color:var(--text-secondary);"></span></div>
+                <button onclick="comLoad(true)" style="padding:5px 12px;border:1px solid var(--border-light);background:var(--bg-card);color:var(--text-primary);border-radius:4px;font-size:12px;">🔄 刷新</button>
+            </div>
+            <input id="comSearch" type="text" placeholder="搜索 管线号 / 焊口号 / 焊工号" oninput="comRender()" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--border-light);background:var(--bg-card);color:var(--text-primary);border-radius:6px;font-size:13px;">
+            <div id="comFilters" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px;"></div>
+            <div id="comDateWrap" style="display:none;flex-wrap:wrap;gap:6px;margin:6px 0 10px;padding:8px;background:var(--bg-card);border:1px solid var(--border-light);border-radius:6px;"></div>
+        </div>
+        <div id="comList" style="padding:6px 16px 90px;"></div>
+    </div>
+
     <!-- ==================== 底部 Tab ==================== -->
     <div class="bottom-tabs">
         <button class="tab-item active" id="tabWork" onclick="switchPage('work')">
@@ -1207,6 +1221,14 @@
                 <path d="M7 13h6"/>
             </svg>
             <span class="tab-label">壁厚</span>
+        </button>
+
+        <button class="tab-item" id="tabCommission" onclick="switchPage('commission')">
+            <svg viewBox="0 0 24 24">
+                <rect x="4" y="3" width="16" height="18" rx="2"/>
+                <path d="M8 8h8M8 12h8M8 16h5"/>
+            </svg>
+            <span class="tab-label">委托</span>
         </button>
     </div>
 
@@ -2171,6 +2193,157 @@ function restoreScrollTop(pos) {
         requestAnimationFrame(apply);
     });
 }
+// ============ 委托单（静态库 commission.json + 动态库点口状态） ============
+var COM_URL = BASE + '/commission.json';
+var comItems = [];
+var comLive = {};        // 动态库点口 { id: {状态,日期,user} }
+var comLoaded = false;
+var comFilter = '';      // '' | 已点 | 未点
+var comDate = '';        // 表里的日期 yyyy.mm.dd
+
+function comId(r) {
+    return r.id || [r['图纸号'], r['管线号'], r['焊口号'], r['直径'], r['焊工号'], r['日期']].join('|');
+}
+function comDot(r) {
+    var id = comId(r);
+    var live = comLive[id];
+    if (live && live['状态']) return { s: live['状态'], d: live['日期'] || '', u: live['user'] || '', src: 'live' };
+    var s = r['点口状态'] || '';
+    if (s && s !== '未点') return { s: s, d: r['点口日期'] || '', u: r['点口操作人'] || '', src: 'static' };
+    return { s: '', d: '', u: '', src: '' };
+}
+function comEsc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function comLoad(force) {
+    if (comLoaded && !force) { comRender(); return; }
+    var jobs = [
+        fetch(COM_URL + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; }),
+        fetch(API_BASE_URL + '/kv?action=get-commission&t=' + Date.now()).then(function (r) { return r.json(); }).catch(function () { return null; })
+    ];
+    Promise.all(jobs).then(function (res) {
+        comItems = (res[0] && Array.isArray(res[0].items)) ? res[0].items : [];
+        comLive = (res[1] && res[1].success && res[1].data) ? res[1].data : {};
+        comLoaded = true;
+        comRender();
+    });
+}
+function comRender() {
+    var box = document.getElementById('comList');
+    if (!box) return;
+    var q = (document.getElementById('comSearch').value || '').toUpperCase();
+    var dates = {};
+    comItems.forEach(function (r) { if (r['日期']) dates[r['日期']] = 1; });
+    var dateList = Object.keys(dates).sort().reverse();
+    if (comDate && dateList.indexOf(comDate) === -1) comDate = '';
+
+    var filters = [{ k: '', n: '全部' }, { k: '已点', n: '已点' }, { k: '未点', n: '未点' }];
+    document.getElementById('comFilters').innerHTML = filters.map(function (f) {
+        var n = f.k ? comItems.filter(function (r) {
+            var d = comDot(r).s;
+            return f.k === '已点' ? d === '已点' : d !== '已点';
+        }).length : comItems.length;
+        var on = comFilter === f.k;
+        return '<button onclick="comFilterSet(\'' + f.k + '\')" style="padding:4px 11px;border-radius:99px;font-size:12px;border:1px solid ' +
+            (on ? 'transparent' : 'var(--border-light)') + ';background:' + (on ? '#185FA5' : 'var(--bg-card)') +
+            ';color:' + (on ? '#fff' : 'var(--text-secondary)') + ';">' + f.n + ' ' + n + '</button>';
+    }).join('') + '<button onclick="comToggleDates()" style="padding:4px 11px;border-radius:99px;font-size:12px;border:1px solid ' +
+        (comDate ? 'transparent' : 'var(--border-light)') + ';background:' + (comDate ? '#185FA5' : 'var(--bg-card)') +
+        ';color:' + (comDate ? '#fff' : 'var(--text-secondary)') + ';">日期 ' + (comDate ? comDate.slice(5) : '全部') + ' ▾</button>';
+
+    var dw = document.getElementById('comDateWrap');
+    dw.style.display = dw.dataset.open === '1' ? 'flex' : 'none';
+    if (dw.dataset.open === '1') {
+        dw.innerHTML = '<button onclick="comDateSet(\'\')" style="padding:4px 9px;border-radius:99px;font-size:11px;border:1px solid var(--border-light);background:' +
+            (!comDate ? '#854F0B' : 'var(--bg-card)') + ';color:' + (!comDate ? '#fff' : 'var(--text-secondary)') + ';">全部</button>' +
+            dateList.map(function (d) {
+                var on = comDate === d;
+                return '<button onclick="comDateSet(\'' + comEsc(d) + '\')" style="padding:4px 9px;border-radius:99px;font-size:11px;border:1px solid ' +
+                    (on ? 'transparent' : 'var(--border-light)') + ';background:' + (on ? '#854F0B' : 'var(--bg-card)') +
+                    ';color:' + (on ? '#fff' : 'var(--text-secondary)') + ';">' + comEsc(d) + '</button>';
+            }).join('');
+    }
+
+    var list = comItems.filter(function (r) {
+        if (comDate && String(r['日期'] || '') !== comDate) return false;
+        var d = comDot(r).s;
+        if (comFilter === '已点' && d !== '已点') return false;
+        if (comFilter === '未点' && d === '已点') return false;
+        if (!q) return true;
+        return ['图纸号', '管线号', '焊口号', '焊工号'].some(function (k) { return String(r[k] || '').toUpperCase().indexOf(q) !== -1; });
+    });
+    document.getElementById('comTotal').textContent = comItems.length + ' 份';
+    if (!list.length) { box.innerHTML = '<div style="padding:30px 0;text-align:center;color:var(--text-secondary);font-size:13px;">没有符合条件的委托</div>'; return; }
+
+    // 字段分色（常驻）
+    var C_DRAW = '#85B7EB', C_PAGE = '#EF9F27', C_LINE = '#5DCAA5', C_WELD = '#AFA9EC';
+    var C_DIA = '#F0997B', C_WORKER = '#ED93B1', C_DATE = 'var(--text-secondary)';
+    var C_RTOK = '#97C459', C_RTBAD = '#EF9F27', C_DONE = '#5DCAA5', C_TODO = '#E24B4A';
+    box.innerHTML = list.slice(0, 400).map(function (r, i) {
+        var d = comDot(r);
+        var rt = String(r['RT状态'] || '');
+        var rtColor = (rt === '合格') ? C_RTOK : C_RTBAD;
+        var dotColor = d.s === '已点' ? C_DONE : C_TODO;
+        var dotText = d.s === '已点' ? ('已点 ' + d.d) : '未点';
+        var id = comId(r);
+        var canUndo = d.src === 'live';
+        return '<div style="background:var(--bg-card);border:1px solid var(--border-light);border-radius:8px;padding:10px 11px;margin-bottom:8px;">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+            '<span onclick="comOpenDrawing(\'' + comEsc(r['图纸号'] || '') + '\')" style="color:' + C_DRAW + ';font-size:12px;font-weight:600;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + comEsc(r['图纸号'] || '—') + '</span>' +
+            '<span style="color:' + C_PAGE + ';font-size:12px;flex-shrink:0;">' + comEsc(r['图纸页码'] || '') + '</span></div>' +
+            '<div style="font-size:13px;margin-top:4px;color:var(--text-primary);"><span style="color:' + C_LINE + ';">' + comEsc(r['管线号'] || '') + '</span> · <span style="color:' + C_WELD + ';font-weight:600;">' + comEsc(r['焊口号'] || '') + '</span></div>' +
+            '<div style="font-size:11px;margin-top:4px;"><span style="color:' + C_DIA + ';">直径 ' + comEsc(r['直径'] || '') + '</span> · <span style="color:' + C_WORKER + ';">焊工 ' + comEsc(r['焊工号'] || '') + '</span> · <span style="color:' + C_DATE + ';">' + comEsc(r['日期'] || '') + '</span></div>' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px;padding-top:7px;border-top:1px solid var(--border-light);font-size:11px;">' +
+            '<span style="color:' + rtColor + ';">RT状态 ' + comEsc(rt || '—') + '</span>' +
+            '<span onclick="comDotTap(\'' + comEsc(id) + '\')" style="color:' + dotColor + ';font-weight:600;cursor:pointer;">' + dotText + '</span></div>' +
+            (canUndo ? '<div style="text-align:right;font-size:10px;color:var(--text-secondary);margin-top:3px;">动态库 · 点击可撤销</div>' : '') +
+            '</div>';
+    }).join('') + (list.length > 400 ? '<div style="text-align:center;font-size:12px;color:var(--text-secondary);padding:10px;">仅显示前 400 条，请用筛选缩小范围</div>' : '');
+}
+function comFilterSet(k) { comFilter = k; comRender(); }
+function comToggleDates() {
+    var dw = document.getElementById('comDateWrap');
+    dw.dataset.open = dw.dataset.open === '1' ? '0' : '1';
+    comRender();
+}
+function comDateSet(d) { comDate = d; document.getElementById('comDateWrap').dataset.open = '0'; comRender(); }
+function comOpenDrawing(drawingNo) {
+    if (!drawingNo || !drawingNo.trim()) { showToast('这条委托没有图纸号'); return; }
+    if (window.MobileDrawings && MobileDrawings.open) MobileDrawings.open(drawingNo, '');
+    else showToast('图纸模块未就绪，请重启 APP 后再试');
+}
+function comDotTap(id) {
+    if (!isAdmin()) { showToast('此操作需要管理员登录'); return; }
+    var r = comItems.filter(function (x) { return comId(x) === id; })[0];
+    if (!r) return;
+    var d = comDot(r);
+    var msg = (r['管线号'] || '') + ' · ' + (r['焊口号'] || '') + '\n当前：' + (d.s || '未点') + (d.d ? ' ' + d.d : '') +
+        '\n\n' + (d.src === 'live' ? '点「确定」撤销回未点' : '点「确定」标为已点（写入动态库，自动带今天日期）');
+    if (typeof plus !== 'undefined' && plus.nativeUI && plus.nativeUI.confirm) {
+        plus.nativeUI.confirm(msg, function (e) { if (e.index === 0) comDotSave(id, d.src === 'live' ? '未点' : '已点'); }, '点口状态', ['确定', '取消']);
+    } else {
+        if (confirm(msg)) comDotSave(id, d.src === 'live' ? '未点' : '已点');
+    }
+}
+function comDotSave(id, status) {
+    var payload = {
+        id: id, status: status,
+        date: status === '已点' ? new Date().toISOString().slice(0, 10) : '',
+        user: (authUser && authUser.name) || currentUser || ''
+    };
+    fetch(API_BASE_URL + '/kv?action=save-commission', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-App-Token': 'pd-app-f174c8613578189b', 'Authorization': 'Bearer ' + ((typeof authToken !== 'undefined' && authToken) || '') },
+        body: JSON.stringify(payload)
+    }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.success) { showToast('写入失败：' + ((j && j.message) || '接口异常')); return; }
+        if (status === '未点') delete comLive[id];
+        else comLive[id] = { '状态': status, '日期': payload.date, user: payload.user };
+        showToast(status === '已点' ? '✅ 已点（' + payload.date + '）' : '✅ 已撤销点口');
+        comRender();
+    }).catch(function (e) { showToast('写入失败：' + (e.message || e)); });
+}
+
 function switchPage(page) {
     // 先把「正在离开的页面」的位置存起来（含底部 Tab 与它的子 Tab）
     pageScrollTop[currentPage] = currentScrollTop();
@@ -2184,7 +2357,8 @@ function switchPage(page) {
         pipeline: '管线',
         bracket: '支架',
         valve: '阀门',
-        schedule: '壁厚'
+        schedule: '壁厚',
+        commission: '委托单'
     };
     mainTitle.textContent = titles[page] || '查询';
 
@@ -2209,6 +2383,10 @@ function switchPage(page) {
     } else if (page === 'schedule') {
         document.getElementById('pageSchedule').classList.add('active');
         document.getElementById('tabSchedule').classList.add('active');
+    } else if (page === 'commission') {
+        document.getElementById('pageCommission').classList.add('active');
+        document.getElementById('tabCommission').classList.add('active');
+        comLoad();
     }
     restoreScrollTop(pageScrollTop[page] || 0);
 }
