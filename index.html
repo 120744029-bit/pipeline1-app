@@ -2328,13 +2328,13 @@ function comRender() {
         var rt = String(r['RT状态'] || '');
         var rtColor = (rt === '合格') ? C_RTOK : C_RTBAD;
         var dotColor = d.s === '已点' ? C_DONE : C_TODO;
-        var dotText = d.s === '已点' ? ('已点 ' + d.d) : '未点';
+        var dotText = d.s === '已点' ? ('已点 ' + d.d + (d.u ? ' · ' + d.u : '')) : '未点';
         var id = comId(r);
         var canUndo = d.src === 'live';
         var rpColor = rp.s === '返修已点' ? C_DONE : (rp.s === '已返修' ? C_RTBAD : C_TODO);
-        var rpText = rp.s ? (rp.s + (rp.d ? ' ' + rp.d : '')) : '—';
+        var rpText = rp.s ? (rp.s + (rp.d ? ' ' + rp.d : '') + (rp.u ? ' · ' + rp.u : '')) : '—';
         var rpLine = '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;font-size:11px;">' +
-            '<span style="color:var(--text-secondary);">返修历史 ' + (rp.hist.length ? comEsc(rp.hist.map(function (h) { return h['状态'] + ' ' + h['日期']; }).join(' → ')) : '—') + '</span>' +
+            '<span style="color:var(--text-secondary);">返修历史 ' + (rp.hist.length ? comEsc(rp.hist.map(function (h) { return h['状态'] + ' ' + h['日期'] + (h.user ? ' · ' + h.user : ''); }).join(' → ')) : '—') + '</span>' +
             '<span onclick="comRepairTap(\'' + comEsc(id) + '\')" style="color:' + rpColor + ';font-weight:600;cursor:pointer;">' + comEsc(rpText) + ' ›</span></div>';
         return '<div style="background:var(--bg-card);border:1px solid var(--border-light);border-radius:8px;padding:10px 11px;margin-bottom:8px;">' +
             '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
@@ -4913,23 +4913,28 @@ function doPipelineSearch(q, subItem) {
                c === '已录焊口' ? 'status-checking' : 'status-none';
     }
     function collectValves(item) {
+        // 跨区域管线号会重名，必须用「子项号+管线号」精确匹配 data2，避免串区域。
         var line = item.lineNo || '';
-        var lines = {}, lineCount = 0;
-        if (line) { lines[line] = 1; lineCount++; }
+        var pairs = {}, lineCount = 0;
+        function addPair(sub, ln) {
+            if (!ln) return;
+            var k = String(sub || '').trim().toUpperCase() + '|' + String(ln).trim().toUpperCase();
+            if (!pairs[k]) { pairs[k] = 1; lineCount++; }
+        }
+        addPair(item.subItem, line);
         try {
             if (typeof pipelineData !== 'undefined' && pipelineData && pipelineData.length && item.isoNo) {
                 pipelineData.forEach(function (p) {
-                    if (p.isoNo === item.isoNo && p.lineNo && !lines[p.lineNo]) {
-                        lines[p.lineNo] = 1; lineCount++;
-                    }
+                    if (p.isoNo === item.isoNo) addPair(p.subItem, p.lineNo);
                 });
             }
         } catch (e) {}
         var map = (typeof valveDataMap !== 'undefined' && valveDataMap) || {};
         var tags = Object.keys(map).filter(function (k) {
             var v = map[k] || {};
-            return (v.lineNo && lines[v.lineNo]) ||
-                   (v.isoNo && item.isoNo && v.isoNo === item.isoNo);
+            if (!v.lineNo) return false;
+            var vk = String(v.subItem || '').trim().toUpperCase() + '|' + String(v.lineNo).trim().toUpperCase();
+            return !!pairs[vk];
         });
         tags.sort(function (a, b) { return a.localeCompare(b, 'en', { numeric: true }); });
         var rows = tags.map(function (k) {
@@ -6312,17 +6317,17 @@ function wrValvesOf(row) {
     var set = {}, out = [];
     var isoRecs = wrIsoRecords(row);
     if (!isoRecs.length) return out;
-    // 与管线查询 collectValves() 一致：取同图号所有管线号，
-    // data2.json 里 lineNo 属于这些管线号、或 isoNo 相同的阀门都算。
-    var lines = {}, isos = {};
+    // 与管线查询 collectValves() 一致：跨区域管线号会重名，
+    // 用「子项号+管线号」精确匹配 data2.json 阀门，不再串区域。
+    var pairs = {};
     isoRecs.forEach(function (p) {
-        if (p.lineNo) lines[String(p.lineNo).trim().toUpperCase()] = 1;
-        if (p.isoNo) isos[p.isoNo] = 1;
+        if (p.lineNo) pairs[String(p.subItem || '').trim().toUpperCase() + '|' + String(p.lineNo).trim().toUpperCase()] = 1;
     });
     Object.keys(valveDataMap || {}).forEach(function (tag) {
         var v = valveDataMap[tag] || {};
-        var ln = String(v.lineNo || '').trim().toUpperCase();
-        if ((v.lineNo && lines[ln]) || (v.isoNo && isos[v.isoNo])) set[tag] = 1;
+        if (!v.lineNo) return;
+        var vk = String(v.subItem || '').trim().toUpperCase() + '|' + String(v.lineNo).trim().toUpperCase();
+        if (pairs[vk]) set[tag] = 1;
     });
     return Object.keys(set).sort(wrNatCmp);
 }
