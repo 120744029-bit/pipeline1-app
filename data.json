@@ -154,7 +154,7 @@
         "isoNo": "GCC-DLM-DDD-12600-12-3307-TKM-ISO-00013",
         "version": "03",
         "lineNo": "555-IA-0010",
-        "welds": "F01 S02 S03 F05 F06 F07 F08",
+        "welds": "F01 S02 S03 F04 F05 F06 F07 F08",
         "brackets": "12600-12-SUP-30171,12600-12-SUP-30172,12600-12-SUP-30173,12600-12-SUP-30174,12600-12-SUP-30175,12600-12-SUP-30176,12600-12-SUP-30177,12600-12-SUP-30178,12600-12-SUP-30179,12600-12-SUP-30180",
         "testRatio": "1%",
         "insulationThickness": "0.0"
@@ -204,7 +204,7 @@
         "isoNo": "GCC-DLM-DDD-12600-12-3307-TKM-ISO-00018",
         "version": "02",
         "lineNo": "559-MFG-0001",
-        "welds": "S02 S03 F05 F06 F07 F08",
+        "welds": "F01 S02 S03 F05 F06 F07 F08",
         "brackets": "12600-12-SUP-30429,12600-12-SUP-30094,12600-12-SUP-30095,12600-12-SUP-30096,12600-12-SUP-30097,12600-12-SUP-30098,12600-12-SUP-30099,12600-12-SUP-30100,12600-12-SUP-30101,12600-12-SUP-30102",
         "testRatio": "10%",
         "insulationThickness": "0.0"
@@ -544,7 +544,7 @@
         "isoNo": "GCC-DLM-DDD-12600-12-3314-TKM-ISO-00009",
         "version": "02",
         "lineNo": "558-FH-0207",
-        "welds": "S02 S04 F05 S06 S07 S08 S09 F10 S11 S12 F13 S14",
+        "welds": "S02 S03 S04 F05 S06 S07 S08 S09 F10 S11 S12 F13 S14",
         "brackets": "12600-12-SUP-50070,12600-12-SUP-50069,12600-12-SUP-50068,12600-12-SUP-50066,12600-12-SUP-50065,12600-12-SUP-50067,12600-12-SUP-80019,12600-12-SUP-70191,12600-12-SUP-70198,12600-12-SUP-00441,12600-12-SUP-00442",
         "testRatio": "100%",
         "insulationThickness": "50"
@@ -3644,7 +3644,7 @@
         "isoNo": "GCC-DLM-DDD-12600-15-3311-TKM-ISO-00083",
         "version": "03",
         "lineNo": "571-P83-0097",
-        "welds": "S02 S05 S07",
+        "welds": "S01 S02 S05 S07",
         "brackets": "12600-15-SUP-00239,12600-15-SUP-00238,12600-15-SUP-00219,12600-15-SUP-00364",
         "testRatio": "100%",
         "insulationThickness": "60"
