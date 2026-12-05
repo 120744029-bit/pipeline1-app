@@ -1,7 +1,7 @@
 {
     "version": "4.4.37",
     "updateTime": "2026-12-04 19:35:00",
-    "dataUpdateTime": "2026-12-04 17:14:22",
+    "dataUpdateTime": "2026-12-05 16:26:44",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
     "updateLog": "阀门状态按子项号+管线号精确匹配（跨区域重名不串）；委托点口/返修显示操作人名字与返修历史。",
     "updatedAt": "2026-12-04 19:35"
