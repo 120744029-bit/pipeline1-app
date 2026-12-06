@@ -1,7 +1,7 @@
 {
     "version": "4.4.39",
     "updateTime": "2026-12-06 07:56:00",
-    "dataUpdateTime": "2026-12-06 08:51:27",
+    "dataUpdateTime": "2026-12-06 17:18:24",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
     "updateLog": "修复返修历史名字/日期不显示（兼容多套字段，筛不到已返修时回退显示当前记录）；委托导出后直接打开文件。",
     "updatedAt": "2026-12-06 07:56"
