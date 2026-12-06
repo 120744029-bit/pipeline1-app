@@ -1165,7 +1165,10 @@
         <div style="padding:12px 16px 0;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
                 <div style="font-size:15px;font-weight:600;">RT 委托单 <span id="comTotal" style="font-size:12px;color:var(--text-secondary);"></span></div>
-                <button onclick="comLoad(true)" style="padding:5px 12px;border:1px solid var(--border-light);background:var(--bg-card);color:var(--text-primary);border-radius:4px;font-size:12px;">🔄 刷新</button>
+                <div style="display:flex;gap:6px;">
+                    <button id="comSelBtn" onclick="comToggleSel()" style="padding:5px 12px;border:1px solid var(--border-light);background:var(--bg-card);color:var(--text-primary);border-radius:4px;font-size:12px;">☑️ 多选</button>
+                    <button onclick="comLoad(true)" style="padding:5px 12px;border:1px solid var(--border-light);background:var(--bg-card);color:var(--text-primary);border-radius:4px;font-size:12px;">🔄 刷新</button>
+                </div>
             </div>
             <div id="comSubTabs" style="display:flex;gap:6px;margin-bottom:10px;"></div>
             <input id="comSearch" type="text" placeholder="搜索 管线号 / 焊口号 / 焊工号" oninput="comRender()" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--border-light);background:var(--bg-card);color:var(--text-primary);border-radius:6px;font-size:13px;">
@@ -1173,6 +1176,12 @@
             <div id="comDateWrap" style="display:none;flex-wrap:wrap;gap:6px;margin:6px 0 10px;padding:8px;background:var(--bg-card);border:1px solid var(--border-light);border-radius:6px;"></div>
         </div>
         <div id="comList" style="padding:6px 16px 90px;"></div>
+        <div id="comSelBar" style="display:none;position:fixed;left:12px;right:12px;bottom:70px;z-index:50;background:var(--bg-card);border:1px solid var(--border-light);border-radius:10px;padding:9px 12px;box-shadow:0 4px 18px rgba(0,0,0,.25);align-items:center;gap:8px;">
+            <span id="comSelCount" style="font-size:12px;color:var(--text-primary);flex:1;">已选 0 条</span>
+            <button onclick="comSelExport()" style="padding:7px 12px;border:none;border-radius:6px;background:var(--green-primary);color:#fff;font-size:12px;">📤 导出</button>
+            <button onclick="comSelPrint()" style="padding:7px 12px;border:none;border-radius:6px;background:#185FA5;color:#fff;font-size:12px;">🖨️ 打印</button>
+            <button onclick="comToggleSel()" style="padding:7px 10px;border:1px solid var(--border-light);background:transparent;color:var(--text-secondary);border-radius:6px;font-size:12px;">取消</button>
+        </div>
     </div>
 
     <!-- ==================== 底部 Tab ==================== -->
@@ -2270,8 +2279,7 @@ function comRender() {
 
     var filters;
     if (comSub === 'repair') {
-        filters = [{ k: '', n: '全部' }, { k: '未返修', n: '未返修' }, { k: '已返修', n: '已返修' }];
-        if (admin) filters.push({ k: '返修已点', n: '返修已点' });
+        filters = [{ k: '', n: '全部' }, { k: '未返修', n: '未返修' }, { k: '已返修', n: '已返修' }, { k: '返修已点', n: '返修已点' }];
     } else {
         filters = [{ k: '', n: '全部' }, { k: '已点', n: '已点' }, { k: '未点', n: '未点' }];
     }
@@ -2307,7 +2315,6 @@ function comRender() {
             if (!comNeedRepair(r)) return false;
             var rp = comRepairOf(r).s;
             if (comRepairFilter && rp !== comRepairFilter) return false;
-            if (!admin && rp === '返修已点') return false;   // 游客看不到返修已点
         } else {
             var d = comDot(r).s;
             if (comFilter === '已点' && d !== '已点') return false;
@@ -2333,22 +2340,92 @@ function comRender() {
         var canUndo = d.src === 'live';
         var rpColor = rp.s === '返修已点' ? C_DONE : (rp.s === '已返修' ? C_RTBAD : C_TODO);
         var rpText = rp.s ? (rp.s + (rp.d ? ' ' + rp.d : '') + (rp.u ? ' · ' + rp.u : '')) : '—';
+        var rpDone = rp.hist.filter(function (h) { return h['状态'] === '已返修'; });
         var rpLine = '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;font-size:11px;">' +
-            '<span style="color:var(--text-secondary);">返修历史 ' + (rp.hist.length ? comEsc(rp.hist.map(function (h) { return h['状态'] + ' ' + h['日期'] + (h.user ? ' · ' + h.user : ''); }).join(' → ')) : '—') + '</span>' +
-            '<span onclick="comRepairTap(\'' + comEsc(id) + '\')" style="color:' + rpColor + ';font-weight:600;cursor:pointer;">' + comEsc(rpText) + ' ›</span></div>';
-        return '<div style="background:var(--bg-card);border:1px solid var(--border-light);border-radius:8px;padding:10px 11px;margin-bottom:8px;">' +
+            '<span style="color:var(--text-secondary);">已返修 ' + (rpDone.length ? comEsc(rpDone.map(function (h) { return h['日期'] + (h.user ? ' · ' + h.user : ''); }).join(' → ')) : '—') + '</span>' +
+            '<span onclick="if(!comSelMode)comRepairTap(\'' + comEsc(id) + '\')" style="color:' + rpColor + ';font-weight:600;cursor:pointer;">' + comEsc(rpText) + ' ›</span></div>';
+        return '<div style="background:var(--bg-card);border:1px solid var(--border-light);border-radius:8px;padding:10px 11px;margin-bottom:8px;' + (comSelMode && comSel[id] ? 'outline:2px solid #185FA5;' : '') + '"' + (comSelMode ? ' onclick="comSelTap(\'' + comEsc(id) + '\')"' : '') + '>' +
             '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
-            '<span onclick="comOpenDrawing(\'' + comEsc(r['图纸号'] || '') + '\')" style="color:' + C_DRAW + ';font-size:12px;font-weight:600;cursor:pointer;min-width:0;flex:1;white-space:normal;word-break:break-all;overflow-wrap:anywhere;line-height:1.35;">' + comEsc(r['图纸号'] || '—') + '</span>' +
+            (comSelMode ? '<span style="color:' + (comSel[id] ? '#185FA5' : 'var(--text-secondary)') + ';font-size:16px;line-height:1;flex-shrink:0;">' + (comSel[id] ? '☑' : '☐') + '</span>' : '') +
+            '<span onclick="if(!comSelMode)comOpenDrawing(\'' + comEsc(r['图纸号'] || '') + '\')" style="color:' + C_DRAW + ';font-size:12px;font-weight:600;cursor:pointer;min-width:0;flex:1;white-space:normal;word-break:break-all;overflow-wrap:anywhere;line-height:1.35;">' + comEsc(r['图纸号'] || '—') + '</span>' +
             '<span style="color:' + C_PAGE + ';font-size:12px;flex-shrink:0;">' + comEsc(r['图纸页码'] || '') + '</span></div>' +
             '<div style="font-size:13px;margin-top:4px;color:var(--text-primary);"><span style="color:' + C_LINE + ';">' + comEsc(r['管线号'] || '') + '</span> · <span style="color:' + C_WELD + ';font-weight:600;">' + comEsc(r['焊口号'] || '') + '</span></div>' +
             '<div style="font-size:11px;margin-top:4px;"><span style="color:' + C_DIA + ';">直径 ' + comEsc(r['直径'] || '') + '</span> · <span style="color:' + C_WORKER + ';">焊工 ' + comEsc(r['焊工号'] || '') + '</span> · <span style="color:' + C_DATE + ';">' + comEsc(r['日期'] || '') + '</span></div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px;padding-top:7px;border-top:1px solid var(--border-light);font-size:11px;">' +
             '<span style="color:' + rtColor + ';">RT状态 ' + comEsc(rt || '—') + '</span>' +
-            '<span onclick="comDotTap(\'' + comEsc(id) + '\')" style="color:' + dotColor + ';font-weight:600;cursor:pointer;">' + dotText + '</span></div>' +
+            '<span onclick="if(!comSelMode)comDotTap(\'' + comEsc(id) + '\')" style="color:' + dotColor + ';font-weight:600;cursor:pointer;">' + dotText + '</span></div>' +
             (comNeedRepair(r) ? rpLine : '') +
             (canUndo ? '<div style="text-align:right;font-size:10px;color:var(--text-secondary);margin-top:3px;">动态库 · 点击可撤销</div>' : '') +
             '</div>';
     }).join('') + (list.length > 400 ? '<div style="text-align:center;font-size:12px;color:var(--text-secondary);padding:10px;">仅显示前 400 条，请用筛选缩小范围</div>' : '');
+}
+// ===== 委托多选：勾选若干条 → 导出表格 / 打印 =====
+var comSelMode = false;
+var comSel = {};                 // id -> true
+function comToggleSel() {
+    comSelMode = !comSelMode;
+    comSel = {};
+    var btn = document.getElementById('comSelBtn');
+    if (btn) { btn.textContent = comSelMode ? '✖️ 退出多选' : '☑️ 多选'; btn.style.background = comSelMode ? '#185FA5' : 'var(--bg-card)'; btn.style.color = comSelMode ? '#fff' : 'var(--text-primary)'; }
+    var bar = document.getElementById('comSelBar');
+    if (bar) bar.style.display = comSelMode ? 'flex' : 'none';
+    comSelCount();
+    comRender();
+}
+function comSelCount() {
+    var el = document.getElementById('comSelCount');
+    if (el) el.textContent = '已选 ' + Object.keys(comSel).length + ' 条';
+}
+function comSelTap(id) {
+    if (!comSelMode) return;
+    if (comSel[id]) delete comSel[id]; else comSel[id] = true;
+    comSelCount();
+    comRender();
+}
+function comSelectedRows() {
+    return comItems.filter(function (r) { return comSel[comId(r)]; });
+}
+function comSelHeaders() {
+    return ['图纸号', '图纸页码', '管线号', '焊口号', '直径', '焊工号', '日期', 'RT状态', '点口状态', '点口日期', '点口人', '返修状态', '返修日期', '返修人'];
+}
+function comSelRow(r) {
+    var d = comDot(r), rp = comRepairOf(r);
+    return [r['图纸号'] || '', r['图纸页码'] || '', r['管线号'] || '', r['焊口号'] || '', r['直径'] || '', r['焊工号'] || '', r['日期'] || '',
+        r['RT状态'] || '', d.s || '', d.d || '', d.u || '', rp.s || '', rp.d || '', rp.u || ''];
+}
+// 生成委托 xls，返回 {path, filename, count}；APP 写文件，网页返回 null 由调用方下载
+function comSelBuildXls() {
+    var rows = comSelectedRows();
+    if (!rows.length) { showToast('请先勾选委托'); return null; }
+    var headers = comSelHeaders();
+    var data = rows.map(comSelRow);
+    var xml = wrXlsXml([{ name: '委托', headers: headers, rows: data }]);
+    var filename = '委托单_' + new Date().toISOString().slice(0, 10) + '.xls';
+    if (!IS_APP) {
+        var blob = new Blob(['\ufeff' + xml], { type: 'application/vnd.ms-excel' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = filename;
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); if (a.parentNode) a.parentNode.removeChild(a); }, 2000);
+        showToast('✅ 已导出 ' + rows.length + ' 条');
+        return null;
+    }
+    var pubPath = '/storage/emulated/0/Download/' + filename;
+    var e = wrNativeWriteText(pubPath, xml);
+    if (e == null) { showToast('✅ 已导出到 Download/' + filename + '（' + rows.length + ' 条）'); return { path: pubPath, count: rows.length }; }
+    var docPath = plus.io.convertLocalFileSystemURL('_doc/') + filename;
+    var e2 = wrNativeWriteText(docPath, xml);
+    if (e2 == null) { showToast('⚠️ Download 无权限，已保存到应用目录'); return { path: docPath, count: rows.length }; }
+    showToast('❌ 写入失败：' + e2);
+    return null;
+}
+function comSelExport() { comSelBuildXls(); }
+function comSelPrint() {
+    var f = comSelBuildXls();
+    if (f && f.path) {
+        try { plus.runtime.openFile(f.path); }
+        catch (e) { showToast('打开文件失败：' + (e.message || e)); }
+    }
 }
 function comSubSet(k) { comSub = k; comFilter = ''; comRepairFilter = ''; comRender(); }
 function comFilterSet(k) { comFilter = k; comRender(); }
@@ -7083,14 +7160,15 @@ function wrViewExport() {
 function wrNativeWriteText(path, text) {
     var fos = null, osw = null;
     try {
-        var StrCls = plus.android.importClass('java.lang.String');
         var OutputStreamWriter = plus.android.importClass('java.io.OutputStreamWriter');
         var FileOutputStream = plus.android.importClass('java.io.FileOutputStream');
         fos = new FileOutputStream(path);
         osw = new OutputStreamWriter(fos, 'UTF-8');
         var CHUNK = 32768;
         for (var i = 0; i < text.length; i += CHUNK) {
-            osw.write(new StrCls(text.slice(i, i + CHUNK)));
+            // 直接传 JS 字符串，Native.js 会自动转 Java String；
+            // 用 new java.lang.String(含引号/尖括号的 XML) 在部分 HBuilder 版本会抛 "Unexpected identifier 'java'"。
+            osw.write(text.slice(i, i + CHUNK));
         }
         osw.close();
         fos.close();
