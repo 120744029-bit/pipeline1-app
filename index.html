@@ -2229,11 +2229,31 @@ function comNeedRepair(r) {
     var rt = String(r['RT状态'] || '');
     return !!rt && rt !== '合格';
 }
+function comRepairHist(o) {
+    var keys = ['历史', 'history', '返修历史'];
+    for (var i = 0; i < keys.length; i++) {
+        var h = o && o[keys[i]];
+        if (Array.isArray(h) && h.length) return h;
+    }
+    return [];
+}
+function comRepairHistText(h) {
+    if (typeof h === 'string') return h;
+    if (!h) return '';
+    var st = h['状态'] || h.status || '';
+    var d = h['日期'] || h.date || '';
+    var u = h.user || h['操作人'] || '';
+    return st + (d ? ' ' + d : '') + (u ? ' · ' + u : '');
+}
 function comRepairOf(r) {
     var id = comId(r), live = comRepair[id];
-    if (live && live['状态']) return { s: live['状态'], d: live['日期'] || '', u: live.user || '', hist: live['历史'] || [], src: 'live' };
+    if (live && live['状态']) {
+        var h = comRepairHist(live);
+        if (!h.length) h = comRepairHist(r);
+        return { s: live['状态'], d: live['日期'] || '', u: live.user || '', hist: h, src: 'live' };
+    }
     var s = r['返修状态'] || '';
-    if (s) return { s: s, d: r['返修日期'] || '', u: r['返修操作人'] || '', hist: r['返修历史'] || [], src: 'static' };
+    if (s) return { s: s, d: r['返修日期'] || '', u: r['返修操作人'] || '', hist: comRepairHist(r), src: 'static' };
     if (comNeedRepair(r)) return { s: '未返修', d: '', u: '', hist: [], src: '' };
     return { s: '', d: '', u: '', hist: [], src: '' };
 }
@@ -2340,9 +2360,15 @@ function comRender() {
         var canUndo = d.src === 'live';
         var rpColor = rp.s === '返修已点' ? C_DONE : (rp.s === '已返修' ? C_RTBAD : C_TODO);
         var rpText = rp.s ? (rp.s + (rp.d ? ' ' + rp.d : '') + (rp.u ? ' · ' + rp.u : '')) : '—';
-        var rpDone = rp.hist.filter(function (h) { return h['状态'] === '已返修'; });
+        var rpDone = rp.hist.filter(function (h) {
+            if (typeof h === 'string') return h.indexOf('已返修') === 0;
+            return h && (h['状态'] || h.status) === '已返修';
+        });
+        var rpDoneText = rpDone.length
+            ? rpDone.map(function (h) { return comRepairHistText(h).replace(/^已返修\s*/, ''); }).filter(Boolean).join(' → ')
+            : ((rp.d || '') + (rp.u ? ' · ' + rp.u : ''));
         var rpLine = '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;font-size:11px;">' +
-            '<span style="color:var(--text-secondary);">已返修 ' + (rpDone.length ? comEsc(rpDone.map(function (h) { return h['日期'] + (h.user ? ' · ' + h.user : ''); }).join(' → ')) : '—') + '</span>' +
+            '<span style="color:var(--text-secondary);">已返修 ' + comEsc(rpDoneText || '—') + '</span>' +
             '<span onclick="if(!comSelMode)comRepairTap(\'' + comEsc(id) + '\')" style="color:' + rpColor + ';font-weight:600;cursor:pointer;">' + comEsc(rpText) + ' ›</span></div>';
         return '<div style="background:var(--bg-card);border:1px solid var(--border-light);border-radius:8px;padding:10px 11px;margin-bottom:8px;' + (comSelMode && comSel[id] ? 'outline:2px solid #185FA5;' : '') + '"' + (comSelMode ? ' onclick="comSelTap(\'' + comEsc(id) + '\')"' : '') + '>' +
             '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
@@ -2419,7 +2445,13 @@ function comSelBuildXls() {
     showToast('❌ 写入失败：' + e2);
     return null;
 }
-function comSelExport() { comSelBuildXls(); }
+function comSelExport() {
+    var f = comSelBuildXls();
+    if (f && f.path) {
+        try { plus.runtime.openFile(f.path); }
+        catch (e) { showToast('打开文件失败：' + (e.message || e)); }
+    }
+}
 function comSelPrint() {
     var f = comSelBuildXls();
     if (f && f.path) {

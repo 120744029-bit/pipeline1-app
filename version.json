@@ -1,8 +1,8 @@
 {
-    "version": "4.4.38",
-    "updateTime": "2026-12-06 07:36:00",
+    "version": "4.4.39",
+    "updateTime": "2026-12-06 07:56:00",
     "dataUpdateTime": "2026-12-05 16:26:44",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "RT返修历史只显示已返修、游客可见返修已点；委托页加多选导出表格/打印；修复查看报表导出写入失败。",
-    "updatedAt": "2026-12-06 07:36"
+    "updateLog": "修复返修历史名字/日期不显示（兼容多套字段，筛不到已返修时回退显示当前记录）；委托导出后直接打开文件。",
+    "updatedAt": "2026-12-06 07:56"
 }
