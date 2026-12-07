@@ -1,8 +1,8 @@
 {
-    "version": "4.4.40",
-    "updateTime": "2026-12-07 16:58:00",
+    "version": "4.4.41",
+    "updateTime": "2026-12-07 17:10:00",
     "dataUpdateTime": "2026-12-07 10:53:01",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "焊口行新增焊口号历史（新行自动带出上次值）+材质候选合并历史；管段号SP-01~SP-30、页码1~30预设；材质新增3个不锈钢预设；上传时重复焊口行提示。",
-    "updatedAt": "2026-12-07 16:58"
+    "updateLog": "焊口行新增时自动带出上次整行历史值；新增行与已有行「管线号+焊口号」重复时即时提示，上传前也会查重确认。",
+    "updatedAt": "2026-12-07 17:10"
 }

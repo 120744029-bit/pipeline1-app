@@ -5939,9 +5939,18 @@ function wrNewRow(type, seq) {
     wrFieldsOf(type).forEach(function (f) { r[f] = ''; });
     if (type === 'weld') {
         r['施工分类'] = lsGet(WR_CAT_KEY, WR_CAT_WELD[0]) || WR_CAT_WELD[0];
-        // 焊口号：新行自动带出上次输入的历史值，连续录口不用重复敲
-        var wh = wrLoadHistory()['焊口号'] || [];
-        if (wh.length) r['焊口号'] = wh[0];
+        // 记忆上次输入：优先复制上一条焊口行的全部字段值，未填字段再用输入历史兜底
+        var prev = null;
+        for (var pi = wrRows.length - 1; pi >= 0; pi--) {
+            if ((wrRows[pi].type || 'weld') === 'weld') { prev = wrRows[pi]; break; }
+        }
+        var h = wrLoadHistory();
+        WR_FIELDS_WELD.forEach(function (f) {
+            if (f === '序号' || f === '施工分类') return;
+            var v = prev ? prev[f] : '';
+            if (!v && h[f] && h[f].length) v = h[f][0];
+            if (v) r[f] = v;
+        });
     }
     if (type === 'bracket') r['施工分类'] = lsGet(WR_CAT_BRACKET_KEY, WR_CAT_BRACKET[0]) || WR_CAT_BRACKET[0];
     return r;
@@ -6296,6 +6305,23 @@ function wrAddRow(type) {
     wrRows.push(wrNewRow(type || 'weld', wrRows.length + 1));
     wrRender();
     wrDraftSchedule();
+    // 新增焊口行带出历史后，若新行与前面已有行撞「管线号+焊口号」，马上提醒改号
+    if ((type || 'weld') === 'weld') {
+        var nw = wrRows[wrRows.length - 1];
+        var w = String(nw['焊口号'] || '').trim().toUpperCase();
+        if (w) {
+            var ln = String(nw['管线号'] || '').trim().toUpperCase();
+            for (var k = 0; k < wrRows.length - 1; k++) {
+                var o = wrRows[k];
+                if ((o.type || 'weld') !== 'weld') continue;
+                if (String(o['管线号'] || '').trim().toUpperCase() === ln &&
+                    String(o['焊口号'] || '').trim().toUpperCase() === w) {
+                    showToast('⚠️ 新行焊口重复：' + (ln ? ln + ' / ' : '') + w + '，请修改焊口号');
+                    break;
+                }
+            }
+        }
+    }
 }
 function wrDelRow(i) {
     if (wrReadonly) return;
