@@ -5937,7 +5937,12 @@ function wrNewRow(type, seq) {
     type = type || 'weld';
     var r = { type: type, 序号: String(seq || 1) };
     wrFieldsOf(type).forEach(function (f) { r[f] = ''; });
-    if (type === 'weld') r['施工分类'] = lsGet(WR_CAT_KEY, WR_CAT_WELD[0]) || WR_CAT_WELD[0];
+    if (type === 'weld') {
+        r['施工分类'] = lsGet(WR_CAT_KEY, WR_CAT_WELD[0]) || WR_CAT_WELD[0];
+        // 焊口号：新行自动带出上次输入的历史值，连续录口不用重复敲
+        var wh = wrLoadHistory()['焊口号'] || [];
+        if (wh.length) r['焊口号'] = wh[0];
+    }
     if (type === 'bracket') r['施工分类'] = lsGet(WR_CAT_BRACKET_KEY, WR_CAT_BRACKET[0]) || WR_CAT_BRACKET[0];
     return r;
 }
@@ -6497,6 +6502,21 @@ function wrPresetsFor(field, rowIdx) {
         });
         return { title: '焊接类型（预设 + 历史）', items: items };
     }
+    if (field === '焊口号') {
+        var h = wrLoadHistory();
+        var items = (h['焊口号'] || []).map(function (v) { return { v: v, cn: '' }; });
+        return { title: '焊口号 · 历史输入', items: items, search: true };
+    }
+    if (field === '管段号') {
+        var segs = [];
+        for (var s = 1; s <= 30; s++) segs.push({ v: 'SP-' + ('0' + s).slice(-2), cn: '' });
+        return { title: '管段号 · SP-01 ~ SP-30', items: wrWithHistory(field, segs), search: true };
+    }
+    if (field === '页码') {
+        var pages = [];
+        for (var pg = 1; pg <= 30; pg++) pages.push({ v: String(pg), cn: '' });
+        return { title: '页码 · 1 ~ 30', items: wrWithHistory(field, pages), search: true };
+    }
     if (!P) return null;
     if (field === '管径') {
         return { title: '选择外径', items: (P.ods || []).map(function (o) {
@@ -6515,7 +6535,7 @@ function wrPresetsFor(field, rowIdx) {
         return { title: '选择' + field, items: (P.materials || []).map(function (m) { return { v: m[0], cn: m[1] }; }) };
     }
     if (field === '材质1' || field === '材质2') {
-        return { title: '选择' + field, items: (P.grades || []).map(function (g) { return { v: g, cn: '' }; }) };
+        return { title: '选择' + field + '（预设 + 历史）', items: wrWithHistory(field, (P.grades || []).map(function (g) { return { v: g, cn: '' }; })) };
     }
     var h = wrLoadHistory();
     if (h[field] && h[field].length) {
@@ -6763,6 +6783,20 @@ function wrSyncExtras(rows) {
     });
     return n;
 }
+// 上传前查重：同一次报表内，管线号+焊口号相同的焊口行
+function wrDupWelds() {
+    var seen = {}, dup = {};
+    wrRows.forEach(function (r) {
+        if ((r.type || 'weld') !== 'weld') return;
+        var w = String(r['焊口号'] || '').trim().toUpperCase();
+        if (!w) return;
+        var line = String(r['管线号'] || '').trim().toUpperCase();
+        var key = line + '|' + w;
+        if (seen[key] && !dup[key]) dup[key] = (line ? line + ' / ' : '') + w;
+        seen[key] = 1;
+    });
+    return Object.keys(dup).map(function (k) { return dup[k]; });
+}
 function wrUpload() {
     if (wrReadonly) { showToast('历史报表只读，不可修改'); return; }
     if (!authUser) { showToast('报工作量需要登录账号'); if (typeof showLoginDialog === 'function') showLoginDialog(); return; }
@@ -6786,6 +6820,18 @@ function wrUpload() {
             return;
         }
     }
+    var dups = wrDupWelds();
+    if (dups.length) {
+        var msg = '发现 ' + dups.length + ' 个重复焊口：\n' + dups.slice(0, 8).join('\n') +
+            (dups.length > 8 ? '\n…' : '') + '\n\n仍要上传？';
+        if (typeof plus !== 'undefined' && plus.nativeUI && plus.nativeUI.confirm) {
+            plus.nativeUI.confirm(msg, function (e) { if (e.index === 0) wrUploadDo(btn); }, '重复焊口提醒', ['仍要上传', '返回修改']);
+        } else if (window.confirm(msg)) wrUploadDo(btn);
+        return;
+    }
+    wrUploadDo(btn);
+}
+function wrUploadDo(btn) {
     var p = wrPayload();
     if (!p.area) { showToast('请填写施工区域'); return; }
     if (!p.rows.length && !p.totalNote) { showToast('请填写明细或总备注'); return; }
