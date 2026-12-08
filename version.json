@@ -1,8 +1,8 @@
 {
-    "version": "4.4.42",
-    "updateTime": "2026-12-08 10:20:00",
+    "version": "4.4.43",
+    "updateTime": "2026-12-08 10:35:00",
     "dataUpdateTime": "2026-12-07 19:57:53",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "支架查询/所有支架状态两处加「散件」按钮，弹窗显示支架散件明细（H列描述已翻译、去掉BM Qty列）；散件库作为静态库缓存到手机；新增焊口行备注保持空白。",
-    "updatedAt": "2026-12-08 10:20"
+    "updateLog": "修复支架散件弹窗被「所有支架状态」弹窗遮挡的问题（提高弹窗层级）。",
+    "updatedAt": "2026-12-08 10:35"
 }
