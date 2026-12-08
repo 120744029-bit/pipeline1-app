@@ -1,8 +1,8 @@
 {
-    "version": "4.4.41",
-    "updateTime": "2026-12-07 17:10:00",
+    "version": "4.4.42",
+    "updateTime": "2026-12-08 10:20:00",
     "dataUpdateTime": "2026-12-07 19:57:53",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "焊口行新增时自动带出上次整行历史值；新增行与已有行「管线号+焊口号」重复时即时提示，上传前也会查重确认。",
-    "updatedAt": "2026-12-07 17:10"
+    "updateLog": "支架查询/所有支架状态两处加「散件」按钮，弹窗显示支架散件明细（H列描述已翻译、去掉BM Qty列）；散件库作为静态库缓存到手机；新增焊口行备注保持空白。",
+    "updatedAt": "2026-12-08 10:20"
 }

@@ -1813,6 +1813,7 @@ var SCHEDULE_URL = BASE + '/schedule.json';
 var ELBOW_URL    = BASE + '/elbow.json';
 var SUBITEMS_URL = BASE + '/subitems.json';
 var PIPELINE_URL = BASE + '/data.json';
+var BRACKET_PARTS_URL = BASE + '/bracketParts.json';
 
 var KV_API         = API_BASE_URL + '/kv';      // ← 新增：KV 统一入口
 var WORK_API       = ''; // 工作量已改为 data6.json 静态库
@@ -4300,6 +4301,134 @@ function loadBracketStatusFromJson() {
         })
         .catch(function(err) {});
 }
+// ============ 支架散件静态库（1.8MB，走独立存储分段缓存，不塞进 localStorage） ============
+// 结构：{ 支架号: [[Detail,Qty,SupportType,SubType,PAD,PipeSize,Description(中文),规格,Material,Type.,D1~D5,BM Calc.], ...] }
+var bracketPartsData = null;
+var BP_CACHE_KEY = 'bracketParts.cache.v1';
+var BP_CHUNK_SIZE = 200000;   // 每段 20 万字符，规避单次写入过大
+function bpCacheGet() {
+    try {
+        if (hasPlusStorage()) {
+            var nRaw = plus.storage.getItem(BP_CACHE_KEY + '.n');
+            if (!nRaw) return null;
+            var n = parseInt(nRaw, 10);
+            var s = '';
+            for (var i = 0; i < n; i++) s += (plus.storage.getItem(BP_CACHE_KEY + '.' + i) || '');
+            return s ? JSON.parse(s) : null;
+        }
+        var c = lsGet(BP_CACHE_KEY, null);
+        if (!c) return null;
+        if (typeof c === 'string') return JSON.parse(c);
+        return c;
+    } catch (e) { return null; }
+}
+function bpCacheSet(data) {
+    var s = JSON.stringify(data);
+    try {
+        if (hasPlusStorage()) {
+            var n = Math.ceil(s.length / BP_CHUNK_SIZE);
+            for (var i = 0; i < n; i++) {
+                try { plus.storage.setItem(BP_CACHE_KEY + '.' + i, s.substr(i * BP_CHUNK_SIZE, BP_CHUNK_SIZE)); }
+                catch (e) { return false; }
+            }
+            // 清掉旧的多余段
+            var oldN = parseInt(plus.storage.getItem(BP_CACHE_KEY + '.n') || '0', 10);
+            for (var j = n; j < oldN; j++) { try { plus.storage.removeItem(BP_CACHE_KEY + '.' + j); } catch (e) {} }
+            plus.storage.setItem(BP_CACHE_KEY + '.n', String(n));
+            return true;
+        }
+        return lsSet(BP_CACHE_KEY, data);
+    } catch (e) { return false; }
+}
+function loadBracketParts() {
+    var cached = bpCacheGet();
+    if (cached) { bracketPartsData = cached; console.log('  💾 支架散件库命中缓存（' + Object.keys(cached).length + ' 个支架）'); }
+    return fetch(BRACKET_PARTS_URL + '?t=' + Date.now())
+        .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+        .then(function (data) {
+            if (data && typeof data === 'object') {
+                bracketPartsData = data;
+                bpCacheSet(data);
+                console.log('  ✅ 支架散件库已载入并缓存（' + Object.keys(data).length + ' 个支架）');
+            }
+        })
+        .catch(function (err) { console.warn('  ⚠️ 支架散件库读取失败，' + (bracketPartsData ? '沿用缓存' : '暂无数据')); });
+}
+// 支架散件按钮（与「📐图纸」并排）
+function bpButtonHtml(id) {
+    id = String(id || '').trim();
+    if (!id) return '';
+    return '<button class="bf-btn" data-bp="' + escapeHtml(id) + '" ' +
+        'onclick="event.stopPropagation();showBracketParts(\'' + escapeJs(id) + '\')" ' +
+        'style="padding:3px 9px;margin-left:6px;background:var(--green-bg);' +
+        'border:1px solid var(--green-primary);border-radius:4px;font-size:11px;' +
+        'color:var(--green-text);cursor:pointer;white-space:nowrap;flex-shrink:0;">散件</button>';
+}
+var BP_LABELS = ['明细', '数量', '支架类型', '子类型', 'PAD', '管径', '描述', '规格', '材质', '类型',
+    'D1', 'D2', 'D3', 'D4', 'D5', 'BM计算'];
+function showBracketParts(id) {
+    id = String(id || '').trim();
+    if (!id) return;
+    function render() {
+        var rows = (bracketPartsData && bracketPartsData[id]) || [];
+        if (!document.getElementById('bpStyle')) {
+            var st = document.createElement('style');
+            st.id = 'bpStyle';
+            st.textContent =
+                '.bp-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:10010;padding:16px}' +
+                '.bp-panel{background:var(--bg-card);color:var(--text-primary);border-radius:12px;width:100%;max-width:560px;max-height:88vh;display:flex;flex-direction:column;overflow:hidden}' +
+                '.bp-head{padding:14px 16px;border-bottom:1px solid var(--border-light);display:flex;align-items:flex-start;justify-content:space-between;gap:10px}' +
+                '.bp-title{font-size:16px;font-weight:600;word-break:break-all}' +
+                '.bp-sub{font-size:12px;color:var(--text-secondary);margin-top:4px}' +
+                '.bp-x{border:0;background:transparent;font-size:18px;color:var(--text-secondary);cursor:pointer;padding:0 4px}' +
+                '.bp-list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px}' +
+                '.bp-item{background:var(--bg-input);border:1px solid var(--border-light);border-radius:8px;padding:10px 12px;margin-bottom:8px}' +
+                '.bp-row1{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}' +
+                '.bp-row1 b{font-weight:600;color:var(--green-text)}' +
+                '.bp-tag{font-size:11px;color:var(--text-secondary);border:1px solid var(--border-light);border-radius:4px;padding:1px 6px}' +
+                '.bp-kv{font-size:12px;color:var(--text-secondary);margin-top:6px;line-height:1.7}' +
+                '.bp-kv span{color:var(--text-primary)}' +
+                '.bp-empty{padding:32px 16px;text-align:center;color:var(--text-tertiary);font-size:13px}' +
+                '.bp-foot{padding:10px 14px;border-top:1px solid var(--border-light);font-size:11px;color:var(--text-tertiary)}';
+            document.head.appendChild(st);
+        }
+        var old = document.getElementById('bpOverlay');
+        if (old) old.remove();
+        var overlay = document.createElement('div');
+        overlay.className = 'bp-overlay';
+        overlay.id = 'bpOverlay';
+        var body = rows.map(function (r, i) {
+            var head = '<div class="bp-row1"><b>' + (i + 1) + '. ' + escapeHtml(r[0] || '—') + '</b>' +
+                '<span class="bp-tag">数量 ' + escapeHtml(r[1] == null ? '' : r[1]) + '</span>' +
+                (r[2] ? '<span class="bp-tag">' + escapeHtml(r[2]) + '</span>' : '') +
+                (r[3] ? '<span class="bp-tag">' + escapeHtml(r[3]) + '</span>' : '') + '</div>';
+            var kv = [];
+            for (var k = 4; k < BP_LABELS.length; k++) {
+                var v = r[k];
+                if (v === null || v === undefined || String(v).trim() === '') continue;
+                kv.push(BP_LABELS[k] + '：<span>' + escapeHtml(v) + '</span>');
+            }
+            return '<div class="bp-item">' + head +
+                (kv.length ? '<div class="bp-kv">' + kv.join(' · ') + '</div>' : '') + '</div>';
+        }).join('');
+        overlay.innerHTML =
+            '<div class="bp-panel">' +
+              '<div class="bp-head"><div style="min-width:0">' +
+                '<div class="bp-title">支架散件 · ' + escapeHtml(id) + '</div>' +
+                '<div class="bp-sub">共 ' + rows.length + ' 条明细</div>' +
+              '</div><button class="bp-x" id="bpClose">✕</button></div>' +
+              '<div class="bp-list">' + (body || '<div class="bp-empty">散件库里没有这个支架号</div>') + '</div>' +
+              '<div class="bp-foot">来源 支架散件.xlsx · H列描述已翻译 · 已去掉 BM Qty 列</div>' +
+            '</div>';
+        document.body.appendChild(overlay);
+        function close() { var o = document.getElementById('bpOverlay'); if (o) o.remove(); }
+        document.getElementById('bpClose').addEventListener('click', close);
+        overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    }
+    if (bracketPartsData) { render(); return; }
+    showToast('正在读取支架散件库…');
+    loadBracketParts().then(render);
+}
 function getStatusFromLocal(bracketId, pipeNo) {
     var key = bracketId + '_' + pipeNo;
     if (bracketStatusMap[key] && bracketStatusMap[key].status) return bracketStatusMap[key].status;
@@ -4883,6 +5012,7 @@ function doPipelineSearch(q, subItem) {
                 return '<div class="bo-item" data-bid="' + esc(r.id) + '">' +
                          '<div class="bo-row1"><span class="bo-id">' + (i + 1) + '. ' + esc(r.id) + '</span>' +
                            (window.BracketForm ? window.BracketForm.button(r.id) : '') +
+                           bpButtonHtml(r.id) +
                            '<span class="bo-badge ' + cls + '">' + esc(r.status || '未设置') + '</span></div>' +
                          (info.length ? '<div class="bo-info">' + info.join(' · ') + ' · 点此查该支架</div>' :
                                         '<div class="bo-info">点此查该支架</div>') +
@@ -5269,7 +5399,7 @@ function renderBracketResults(exactMatched, matchedBracket, q) {
             '<div class="card-row"><div class="label">管线号</div><div class="value" style="color:#1a5fb0;">' + escapeHtml(item.lineNo) + '</div></div>' +
             '<div class="card-row"><div class="label">子项号</div><div class="value">' + escapeHtml(item.subItem) + '</div></div>' +
             '<div class="card-row"><div class="label">单线图号</div><div class="value" style="font-size:13px;">' + escapeHtml(item.isoNo) + ' ' + (window.MobileDrawings ? MobileDrawings.button(item.isoNo, item.version || '') : '') + '</div></div>' +
-            '<div class="card-row"><div class="label">支架号</div><div class="value" style="color:#5b21b6;">' + escapeHtml(matchedBracket) + (window.BracketForm ? window.BracketForm.button(matchedBracket) : '') + '</div></div>' +
+            '<div class="card-row"><div class="label">支架号</div><div class="value" style="color:#5b21b6;">' + escapeHtml(matchedBracket) + (window.BracketForm ? window.BracketForm.button(matchedBracket) : '') + bpButtonHtml(matchedBracket) + '</div></div>' +
             '<div class="card-row"><div class="label">📊 状态</div><div class="value">' + statusHtml + '</div></div>' +
             '<div class="card-row" style="flex-wrap:wrap;gap:8px;background:var(--bg-input);border-radius:4px;padding:8px 12px;">' +
                 '<div class="label" style="width:70px;">📝 备注</div>' + remarkHtml +
@@ -5623,6 +5753,7 @@ function startApp() {
         { name: '管线数据',       fn: loadDataFromServer },
         { name: '子项列表',       fn: loadSubItems },
         { name: '支架状态',       fn: loadBracketStatusFromJson },
+        { name: '支架散件库',     fn: loadBracketParts },
         { name: '阀门本地缓存',   fn: loadValvePending },
         { name: '阀门数据',       fn: loadValveDataFromJson },
         { name: '焊口数据',       fn: loadWeldInfoFromJson },
@@ -5946,7 +6077,7 @@ function wrNewRow(type, seq) {
         }
         var h = wrLoadHistory();
         WR_FIELDS_WELD.forEach(function (f) {
-            if (f === '序号' || f === '施工分类') return;
+            if (f === '序号' || f === '施工分类' || f === '备注') return;   // 备注不加记忆，新增行始终空白
             var v = prev ? prev[f] : '';
             if (!v && h[f] && h[f].length) v = h[f][0];
             if (v) r[f] = v;
