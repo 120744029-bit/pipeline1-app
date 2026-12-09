@@ -2379,7 +2379,7 @@ function comRender() {
             '<div style="font-size:13px;margin-top:4px;color:var(--text-primary);"><span style="color:' + C_LINE + ';">' + comEsc(r['管线号'] || '') + '</span> · <span style="color:' + C_WELD + ';font-weight:600;">' + comEsc(r['焊口号'] || '') + '</span></div>' +
             '<div style="font-size:11px;margin-top:4px;"><span style="color:' + C_DIA + ';">直径 ' + comEsc(r['直径'] || '') + '</span> · <span style="color:' + C_WORKER + ';">焊工 ' + comEsc(r['焊工号'] || '') + '</span> · <span style="color:' + C_DATE + ';">' + comEsc(r['日期'] || '') + '</span></div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px;padding-top:7px;border-top:1px solid var(--border-light);font-size:11px;">' +
-            '<span style="color:' + rtColor + ';">RT状态 ' + comEsc(rt || '—') + '</span>' +
+            '<span style="color:' + rtColor + ';">RT状态 ' + comEsc(rt || '—') + (r['检测时间'] ? ' · 检测 ' + comEsc(r['检测时间']) : '') + '</span>' +
             '<span onclick="if(!comSelMode)comDotTap(\'' + comEsc(id) + '\')" style="color:' + dotColor + ';font-weight:600;cursor:pointer;">' + dotText + '</span></div>' +
             (comNeedRepair(r) ? rpLine : '') +
             (canUndo ? '<div style="text-align:right;font-size:10px;color:var(--text-secondary);margin-top:3px;">动态库 · 点击可撤销</div>' : '') +
@@ -2413,12 +2413,12 @@ function comSelectedRows() {
     return comItems.filter(function (r) { return comSel[comId(r)]; });
 }
 function comSelHeaders() {
-    return ['图纸号', '图纸页码', '管线号', '焊口号', '直径', '焊工号', '日期', 'RT状态', '点口状态', '点口日期', '点口人', '返修状态', '返修日期', '返修人'];
+    return ['图纸号', '图纸页码', '管线号', '焊口号', '直径', '焊工号', '日期', 'RT状态', '检测时间', '点口状态', '点口日期', '点口人', '返修状态', '返修日期', '返修人'];
 }
 function comSelRow(r) {
     var d = comDot(r), rp = comRepairOf(r);
     return [r['图纸号'] || '', r['图纸页码'] || '', r['管线号'] || '', r['焊口号'] || '', r['直径'] || '', r['焊工号'] || '', r['日期'] || '',
-        r['RT状态'] || '', d.s || '', d.d || '', d.u || '', rp.s || '', rp.d || '', rp.u || ''];
+        r['RT状态'] || '', r['检测时间'] || '', d.s || '', d.d || '', d.u || '', rp.s || '', rp.d || '', rp.u || ''];
 }
 // 生成委托 xls，返回 {path, filename, count}；APP 写文件，网页返回 null 由调用方下载
 function comSelBuildXls() {

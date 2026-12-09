@@ -24,8 +24,8 @@
     {
       "area": "15",
       "total": 4313.25,
-      "welded": 3939.25,
-      "unwelded": 150.0,
+      "welded": 3950.25,
+      "unwelded": 139.0,
       "note": "消防224寸"
     },
     {
@@ -52,14 +52,14 @@
     {
       "area": "35",
       "total": 232.5,
-      "welded": 155.5,
-      "unwelded": 77.0,
+      "welded": 194.5,
+      "unwelded": 38.0,
       "note": ""
     }
   ],
   "summary": {
     "total": 36043.0,
-    "welded": 29329.5,
-    "unwelded": 5413.25
+    "welded": 29379.5,
+    "unwelded": 5363.25
   }
 }
