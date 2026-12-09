@@ -1,7 +1,7 @@
 {
     "version": "4.4.43",
     "updateTime": "2026-12-08 10:35:00",
-    "dataUpdateTime": "2026-12-08 19:43:33",
+    "dataUpdateTime": "2026-12-09 10:17:08",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
     "updateLog": "修复支架散件弹窗被「所有支架状态」弹窗遮挡的问题（提高弹窗层级）。",
     "updatedAt": "2026-12-08 10:35"
