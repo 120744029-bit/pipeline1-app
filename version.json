@@ -1,8 +1,8 @@
 {
-    "version": "4.4.44",
-    "updateTime": "2026-12-09 18:55:00",
+    "version": "4.4.45",
+    "updateTime": "2026-12-10 08:30:00",
     "dataUpdateTime": "2026-12-09 20:17:34",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "委托单 RT状态后显示检测时间（来自RT委托.xlsx，返修后重新拍片可据此判断是否合格）；多选导出增加检测时间列。",
-    "updatedAt": "2026-12-09 18:55"
+    "updateLog": "检测时间改为历史数组：每次复检拍片时间累积保存，委托卡片显示最近检测时间和检测次数；多选导出检测时间列列出全部时间。",
+    "updatedAt": "2026-12-10 08:30"
 }
