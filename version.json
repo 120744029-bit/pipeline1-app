@@ -1,7 +1,7 @@
 {
     "version": "4.4.45",
     "updateTime": "2026-12-10 08:30:00",
-    "dataUpdateTime": "2026-12-09 20:17:34",
+    "dataUpdateTime": "2026-12-10 11:08:46",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
     "updateLog": "检测时间改为历史数组：每次复检拍片时间累积保存，委托卡片显示最近检测时间和检测次数；多选导出检测时间列列出全部时间。",
     "updatedAt": "2026-12-10 08:30"
