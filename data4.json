@@ -24,8 +24,8 @@
     {
       "area": "15",
       "total": 4313.25,
-      "welded": 3950.25,
-      "unwelded": 139.0,
+      "welded": 3957.75,
+      "unwelded": 131.5,
       "note": "消防224寸"
     },
     {
@@ -38,8 +38,8 @@
     {
       "area": "20",
       "total": 16528.5,
-      "welded": 14967.5,
-      "unwelded": 760.75,
+      "welded": 14969.75,
+      "unwelded": 758.5,
       "note": "消防800寸"
     },
     {
@@ -52,14 +52,14 @@
     {
       "area": "35",
       "total": 232.5,
-      "welded": 194.5,
-      "unwelded": 38.0,
+      "welded": 232.5,
+      "unwelded": 0.0,
       "note": ""
     }
   ],
   "summary": {
     "total": 36043.0,
-    "welded": 29379.5,
-    "unwelded": 5363.25
+    "welded": 29427.25,
+    "unwelded": 5315.5
   }
 }
