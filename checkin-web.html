@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>打卡 · 管道管理工具</title>
+<style>
+:root { --blue: #2a7de1; --bg: #f2f4f8; --card: #fff; --txt: #22303f; --sub: #7a8698; --ok: #16a34a; --warn: #dc2626; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--txt); min-height: 100vh; }
+header { background: var(--blue); color: #fff; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; font-size: 17px; font-weight: 600; }
+main { padding: 14px 14px calc(24px + env(safe-area-inset-bottom)); max-width: 520px; margin: 0 auto; }
+.card { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.row { display: flex; align-items: center; justify-content: space-between; }
+.name { font-size: 15px; font-weight: 600; }
+.sub { color: var(--sub); font-size: 12px; }
+.types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.tbtn { padding: 11px 4px; border: 1.5px solid #d5dce6; border-radius: 9px; background: #f7f9fc; color: var(--txt); font-size: 14px; font-weight: 600; text-align: center; }
+.tbtn.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+#area { width: 100%; margin-top: 10px; padding: 11px 12px; font-size: 15px; border: 1.5px solid #d5dce6; border-radius: 9px; outline: none; }
+#area:focus { border-color: var(--blue); }
+.err { color: var(--warn); font-size: 12px; margin-top: 6px; display: none; }
+#shot { position: fixed; left: 14px; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 492px; margin: 0 auto; padding: 15px; border: none; border-radius: 12px; background: var(--ok); color: #fff; font-size: 17px; font-weight: 700; }
+#shot:disabled { opacity: .5; }
+.rec { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid #eef1f5; }
+.rec:first-child { border-top: none; }
+.rec .info { flex: 1; min-width: 0; }
+.rec .l1 { font-size: 14px; font-weight: 600; }
+.rec .l2 { font-size: 12px; color: var(--sub); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { font-size: 11px; padding: 3px 7px; border-radius: 20px; white-space: nowrap; }
+.b-ok { background: #dcfce7; color: var(--ok); }
+.b-wait { background: #fef3c7; color: #b45309; }
+.b-fail { background: #fee2e2; color: var(--warn); }
+.del { background: none; border: none; color: var(--warn); font-size: 13px; padding: 6px; }
+.hint { font-size: 12px; color: var(--sub); margin-top: 8px; line-height: 1.6; }
+.toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(20,30,45,.92); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; max-width: 86vw; z-index: 99; display: none; }
+#out { background: none; border: none; color: rgba(255,255,255,.9); font-size: 13px; padding: 4px 0 4px 10px; }
+/* ===== 登录页 ===== */
+#loginMask { display: none; position: fixed; inset: 0; z-index: 1000; background: var(--bg); flex-direction: column; align-items: center; justify-content: center; padding: 24px; }
+#loginMask.active { display: flex; }
+.lg-brand { width: 64px; height: 64px; border-radius: 16px; background: var(--blue); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 32px; margin-bottom: 16px; }
+.lg-title { font-size: 22px; font-weight: 600; margin-bottom: 6px; }
+.lg-sub { font-size: 13px; color: var(--sub); margin-bottom: 28px; text-align: center; }
+.lg-field { width: 100%; max-width: 340px; margin-bottom: 14px; }
+.lg-field input { width: 100%; padding: 13px 14px; border: 1px solid #d5dce6; border-radius: 8px; font-size: 15px; background: #fff; color: var(--txt); outline: none; }
+.lg-field input:focus { border-color: var(--blue); }
+.lg-err { color: var(--warn); font-size: 13px; min-height: 20px; max-width: 340px; width: 100%; margin-bottom: 6px; }
+.lg-submit { width: 100%; max-width: 340px; padding: 14px; border: none; border-radius: 8px; background: var(--blue); color: #fff; font-size: 16px; font-weight: 600; margin-top: 6px; }
+.lg-submit:disabled { opacity: .6; }
+</style>
+</head>
+<body>
+<header>📋 打卡 <span style="float:right;font-weight:400;font-size:13px" id="clock"></span></header>
+<main>
+  <div class="card">
+    <div class="row">
+      <span class="name" id="nameEl">👤 …</span>
+      <button id="out" onclick="logout()">退出登录</button>
+    </div>
+    <div class="types" id="types"></div>
+    <input id="area" type="text" placeholder="施工区域（必填）" maxlength="30">
+    <div class="err" id="areaErr">⚠️ 施工区域必填</div>
+    <div class="hint">拍照自动叠加水印（类型 · 姓名 / 施工区域 / 日期时间），上传后台（Cloud.ru），同一时段重复打卡以最后一次为准。照片只存压缩版约 109KB，后台 60 天自动过期。</div>
+  </div>
+  <div class="card">
+    <div class="row" style="margin-bottom:6px"><span class="name" style="font-size:14px">打卡记录</span><span class="sub" id="recSum"></span></div>
+    <div id="recs"></div>
+  </div>
+</main>
+<button id="shot" onclick="pick()">📷 拍照打卡</button>
+<input type="file" id="file" accept="image/*" capture="environment" style="display:none" onchange="onFile(this)">
+<div class="toast" id="toast"></div>
+
+<!-- 登录页 -->
+<div id="loginMask">
+  <div class="lg-brand">管</div>
+  <div class="lg-title">账号登录</div>
+  <div class="lg-sub">打卡需登录使用<br>与管道管理工具 APP 同一账号</div>
+  <div class="lg-field"><input type="text" id="lgUser" autocomplete="off" placeholder="账号"></div>
+  <div class="lg-field"><input type="password" id="lgPass" placeholder="密码"></div>
+  <div class="lg-err" id="lgErr"></div>
+  <button class="lg-submit" id="lgBtn" onclick="doLogin()">登 录</button>
+</div>
+
+<script>
+// ===== 登录（与 APP 同一账号体系）=====
+var APP_TOKEN = 'pd-app-f174c8613578189b';
+var AUTH_API = 'https://pipeline1-app-sjb7zjvz.edgeone.dev/api/auth';
+var authToken = localStorage.getItem('cw.auth.token') || '';
+var authUser = null;
+try { authUser = JSON.parse(localStorage.getItem('cw.auth.user') || 'null'); } catch (e) { authUser = null; }
+
+function authHeaders(extra) {
+    var h = { 'X-App-Token': APP_TOKEN, 'Content-Type': 'application/json' };
+    if (authToken) h['Authorization'] = 'Bearer ' + authToken;
+    if (extra) for (var k in extra) h[k] = extra[k];
+    return h;
+}
+function authSave() {
+    localStorage.setItem('cw.auth.token', authToken);
+    localStorage.setItem('cw.auth.user', JSON.stringify(authUser));
+}
+function authClear() { authToken = ''; authUser = null; authSave(); }
+
+function showLogin(msg) {
+    document.getElementById('loginMask').classList.add('active');
+    document.getElementById('lgErr').textContent = msg || '';
+    setTimeout(function () { document.getElementById('lgUser').focus(); }, 50);
+}
+function hideLogin() { document.getElementById('loginMask').classList.remove('active'); }
+
+function doLogin() {
+    var u = (document.getElementById('lgUser').value || '').trim();
+    var p = document.getElementById('lgPass').value || '';
+    var err = document.getElementById('lgErr');
+    if (!u || !p) { err.textContent = '请输入账号和密码'; return; }
+    err.textContent = '';
+    var btn = document.getElementById('lgBtn');
+    btn.disabled = true; btn.textContent = '登录中…';
+    fetch(AUTH_API + '?action=login', {
+        method: 'POST', headers: authHeaders(),
+        body: JSON.stringify({ username: u, password: p })
+    }).then(function (r) {
+        if (r.status === 401) throw new Error('账号或密码错误');
+        return r.json().then(function (res) {
+            if (!res || res.success === false || !res.token) throw new Error(res.message || '登录失败');
+            return res;
+        });
+    }).then(function (res) {
+        authToken = res.token || '';
+        authUser = res.user || { username: u, name: u };
+        authSave();
+        afterLogin();
+    }).catch(function (e) {
+        err.textContent = (e && e.message && e.message !== 'Failed to fetch') ? e.message : '网络异常，请重试';
+    }).then(function () {
+        btn.disabled = false; btn.textContent = '登 录';
+    });
+}
+document.getElementById('lgPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
+document.getElementById('lgUser').addEventListener('keydown', function (e) { if (e.key === 'Enter') document.getElementById('lgPass').focus(); });
+
+// 启动验权：token 有效进入；失效(401)回登录页；网络异常离线容忍，放行进入
+function bootAuth() {
+    if (!authToken || !authUser) { showLogin(); return; }
+    fetch(AUTH_API + '?action=me', { headers: authHeaders() }).then(function (r) {
+        if (r.status === 401) {
+            authClear(); save();
+            showLogin('登录已过期，请重新登录');
+            return;
+        }
+        try { return r.json(); } catch (e) { return null; }
+    }).then(function (res) {
+        if (res && res.user) { authUser = res.user; authSave(); }
+        if (res && res.token) { authToken = res.token; authSave(); }
+        afterLogin();
+    }).catch(function () { afterLogin(); });
+}
+
+function logout() {
+    if (!confirm('退出登录？退出后需重新登录才能打卡')) return;
+    authClear(); save();
+    showLogin();
+}
+
+// ===== 打卡状态 =====
+var TYPES = ['早上上班', '中午下班', '中午上班', '下午下班', '加班'];
+var ckType = localStorage.getItem('cw.type') || TYPES[0];
+if (TYPES.indexOf(ckType) < 0) ckType = TYPES[0];
+var ckName = '';
+var ckArea = localStorage.getItem('cw.area') || '';
+var ckRecords = [];
+try { ckRecords = JSON.parse(localStorage.getItem('cw.records') || '[]'); } catch (e) { ckRecords = []; }
+if (!Array.isArray(ckRecords)) ckRecords = [];
+var ckProcessing = false;
+
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function nowDate() {
+    var d = new Date();
+    return {
+        full: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()),
+        time: pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()),
+        stamp: '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds())
+    };
+}
+function toast(s) {
+    var t = document.getElementById('toast');
+    t.textContent = s; t.style.display = 'block';
+    clearTimeout(toast._tm);
+    toast._tm = setTimeout(function () { t.style.display = 'none'; }, 3200);
+}
+function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+}
+function save() {
+    localStorage.setItem('cw.records', JSON.stringify(ckRecords));
+    localStorage.setItem('cw.area', ckArea);
+    localStorage.setItem('cw.type', ckType);
+}
+
+function afterLogin() {
+    hideLogin();
+    ckName = (authUser && authUser.name) ? authUser.name : (authUser && authUser.username) || '';
+    render();
+    retryPending();
+}
+
+// ===== 界面 =====
+function render() {
+    document.getElementById('nameEl').textContent = '👤 ' + (ckName || '未设置姓名');
+    var box = document.getElementById('types');
+    box.innerHTML = '';
+    TYPES.forEach(function (t, i) {
+        var b = document.createElement('button');
+        b.className = 'tbtn' + (t === ckType ? ' on' : '');
+        b.textContent = t;
+        b.onclick = function () { ckType = t; save(); render(); };
+        box.appendChild(b);
+    });
+    var areaEl = document.getElementById('area');
+    if (document.activeElement !== areaEl) areaEl.value = ckArea;
+    var recs = document.getElementById('recs');
+    if (!ckRecords.length) { recs.innerHTML = '<div class="sub" style="padding:14px 0;text-align:center">暂无记录</div>'; }
+    else {
+        recs.innerHTML = '';
+        ckRecords.slice(0, 30).forEach(function (r) {
+            var d = document.createElement('div');
+            d.className = 'rec';
+            d.innerHTML = '<div class="info"><div class="l1">' + escapeHtml(r.type) + ' · ' + escapeHtml(r.date) + ' ' + escapeHtml(r.time) +
+                '</div><div class="l2">👤 ' + escapeHtml(r.name) + ' · 区域 ' + escapeHtml(r.area || '-') + '</div></div>' +
+                (r.up === 1
+                    ? '<span class="badge b-ok">已上传</span>'
+                    : '<span class="badge ' + (r.up === 2 ? 'b-fail">上传失败' : 'b-wait">待上传') + '</span>') +
+                '<button class="del" data-id="' + escapeHtml(r.id) + '">删除</button>';
+            recs.appendChild(d);
+        });
+        recs.querySelectorAll('.del').forEach(function (b) {
+            b.onclick = function () { delRec(b.getAttribute('data-id')); };
+        });
+    }
+    var today = nowDate().full;
+    var n = ckRecords.filter(function (r) { return r.date === today; }).length;
+    document.getElementById('recSum').textContent = '今日 ' + n + ' 条';
+}
+document.getElementById('area').addEventListener('input', function () {
+    ckArea = this.value.trim();
+    save();
+    document.getElementById('areaErr').style.display = 'none';
+});
+setInterval(function () { document.getElementById('clock').textContent = nowDate().time; }, 1000);
+document.getElementById('clock').textContent = nowDate().time;
+
+function pick() {
+    if (ckProcessing) return;
+    if (!ckArea.trim()) {
+        document.getElementById('areaErr').style.display = 'block';
+        document.getElementById('area').focus();
+        return;
+    }
+    document.getElementById('file').value = '';
+    document.getElementById('file').click();
+}
+
+// ===== 拍照处理 =====
+function onFile(input) {
+    var f = input.files && input.files[0];
+    if (!f) return;
+    ckProcessing = true;
+    var btn = document.getElementById('shot');
+    btn.disabled = true; btn.textContent = '处理中…';
+    var reader = new FileReader();
+    reader.onload = function () {
+        var b64 = String(reader.result || '');
+        var c = b64.indexOf(',');
+        b64 = c >= 0 ? b64.slice(c + 1) : '';
+        if (!b64) { restore(); toast('❌ 读取照片失败'); return; }
+        var n = nowDate();
+        addWatermark(b64, n, function (wm) {
+            if (!wm) { restore(); toast('❌ 水印处理失败'); return; }
+            makeThumb(wm, function (thumb) {
+                if (!thumb) { restore(); toast('❌ 压缩失败'); return; }
+                finish(n, thumb);
+            });
+        });
+    };
+    reader.onerror = function () { restore(); toast('❌ 读取照片失败'); };
+    reader.readAsDataURL(f);
+    function restore() {
+        ckProcessing = false;
+        btn.disabled = false; btn.textContent = '📷 拍照打卡';
+    }
+    function finish(n, thumbB64) {
+        var safeName = ckName.replace(/[\/\\:*?"<>|]/g, '').trim();
+        var rec = {
+            id: 'ck_' + n.stamp,
+            type: ckType, name: ckName, area: ckArea.trim(),
+            date: n.full, time: n.time,
+            file: 'checkin/' + n.full.slice(0, 7) + '/' + n.stamp + '_' + ckType + '_' + safeName + '.jpg',
+            up: 0
+        };
+        // 同一人 + 同一天 + 同一类型：只保留最后一次（已上传的旧照片从后台删除）
+        var olds = ckRecords.filter(function (r0) {
+            return r0.name === rec.name && r0.type === rec.type && r0.date === rec.date;
+        });
+        ckRecords = ckRecords.filter(function (r0) {
+            return !(r0.name === rec.name && r0.type === rec.type && r0.date === rec.date);
+        });
+        olds.forEach(function (r0) { if (r0.up === 1 && r0.file) s3Delete(r0.file, function () {}); });
+        ckRecords.unshift(rec);
+        save(); render();
+        restore();
+        toast('✅ 打卡成功：' + ckType + ' ' + n.time + '，上传中…');
+        uploadRec(rec, thumbB64);
+    }
+}
+
+// 上传一条记录；b64 为压缩照片（重试时从本地暂存取）
+function uploadRec(rec, b64) {
+    if (!b64) b64 = localStorage.getItem('cw.pend.' + rec.id) || '';
+    if (!b64) { rec.up = 2; save(); render(); return; }
+    // 本地暂存压缩图，上传失败后可自动重试
+    localStorage.setItem('cw.pend.' + rec.id, b64);
+    prunePend();
+    s3Upload(rec.file, b64, function (ok, msg) {
+        if (ok) {
+            rec.up = 1;
+            localStorage.removeItem('cw.pend.' + rec.id);
+        } else {
+            rec.up = 2; rec.upMsg = msg || '';
+        }
+        save(); render();
+        if (!ok) toast('⚠️ 照片上传失败，稍后自动重试');
+    });
+}
+// 暂存最多 8 张，超出丢弃最旧（记录仍保留）
+function prunePend() {
+    var pend = ckRecords.filter(function (r) { return r.up !== 1 && localStorage.getItem('cw.pend.' + r.id); });
+    for (var i = 8; i < pend.length; i++) localStorage.removeItem('cw.pend.' + pend[i].id);
+}
+// 启动/进入时重试未上传的记录
+function retryPending() {
+    var pend = ckRecords.filter(function (r) { return r.up !== 1 && localStorage.getItem('cw.pend.' + r.id); }).slice(0, 8);
+    if (!pend.length) return;
+    var i = 0;
+    (function next() {
+        if (i >= pend.length) return;
+        var r = pend[i++];
+        var b64 = localStorage.getItem('cw.pend.' + r.id) || '';
+        if (!b64) { next(); return; }
+        s3Upload(r.file, b64, function (ok, msg) {
+            if (ok) { r.up = 1; localStorage.removeItem('cw.pend.' + r.id); }
+            else { r.up = 2; r.upMsg = msg || ''; }
+            save(); render();
+            next();
+        });
+    })();
+}
+
+// 删除一条记录（已上传的同步删后台照片）
+function delRec(id) {
+    if (!confirm('删除这条打卡记录？')) return;
+    var r = ckRecords.filter(function (r0) { return r0.id === id; })[0];
+    if (!r) return;
+    ckRecords = ckRecords.filter(function (r0) { return r0.id !== id; });
+    localStorage.removeItem('cw.pend.' + id);
+    save(); render();
+    if (r.up === 1 && r.file) s3Delete(r.file, function () {});
+    toast('已删除');
+}
+
+// ===== 水印 =====
+function addWatermark(base64, n, cb) {
+    var img = new Image();
+    img.onload = function () {
+        try {
+            var c = document.createElement('canvas');
+            var w = img.width, h = img.height;
+            c.width = w; c.height = h;
+            var ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            var base = Math.max(12, Math.round(w / 34));
+            var p = Math.round(base * 0.7);
+            var lines = [ckType + ' · ' + ckName, '施工区域：' + ckArea.trim(), n.full + ' ' + n.time];
+            ctx.font = 'bold ' + base + 'px sans-serif';
+            var maxW = 0;
+            lines.forEach(function (s) { maxW = Math.max(maxW, ctx.measureText(s).width); });
+            var bw = Math.min(w, maxW + p * 2), bh = Math.round(base * 4.15);
+            var bx = w - bw - p, by = h - bh - p;
+            ctx.fillStyle = 'rgba(0,0,0,0.55)';
+            ctx.fillRect(bx, by, bw, bh);
+            ctx.fillStyle = '#fff';
+            ctx.textBaseline = 'top';
+            ctx.font = 'bold ' + base + 'px sans-serif';
+            ctx.fillText(lines[0], bx + p, by + p * 0.5);
+            ctx.font = base + 'px sans-serif';
+            ctx.fillText(lines[1], bx + p, by + p * 0.5 + base * 1.3);
+            ctx.fillText(lines[2], bx + p, by + p * 0.5 + base * 2.6);
+            var out = c.toDataURL('image/jpeg', 0.85);
+            cb(out.slice(out.indexOf(',') + 1));
+        } catch (e) { cb(null); }
+    };
+    img.onerror = function () { cb(null); };
+    img.src = 'data:image/jpeg;base64,' + base64;
+}
+
+// 压缩到 1280 高，质量自适应到约 109KB
+function makeThumb(base64, cb) {
+    var img = new Image();
+    img.onload = function () {
+        try {
+            var MAXH = 1280;
+            var scale = Math.min(1, MAXH / img.height);
+            var w = Math.max(1, Math.round(img.width * scale));
+            var h = Math.max(1, Math.round(img.height * scale));
+            var c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            c.getContext('2d').drawImage(img, 0, 0, w, h);
+            var TARGET = 109 * 1024;
+            var qs = [0.92, 0.86, 0.80, 0.74, 0.68, 0.62, 0.55, 0.48, 0.40, 0.32];
+            var best = null;
+            for (var i = 0; i < qs.length; i++) {
+                var out = c.toDataURL('image/jpeg', qs[i]);
+                var b64 = out.slice(out.indexOf(',') + 1);
+                best = b64;
+                if (b64.length * 3 / 4 <= TARGET) break;
+            }
+            cb(best);
+        } catch (e) { cb(null); }
+    };
+    img.onerror = function () { cb(null); };
+    img.src = 'data:image/jpeg;base64,' + base64;
+}
+
+// ===== 照片上传/删除：走站点后端 /api/checkin 代理（服务端 SigV4 转发 S3）=====
+// 网页直传 S3 会被 CORS 预检拦截（s3.cloud.ru 不支持预检），代理同时强制登录校验
+var CK_API = /^https?:/i.test(location.protocol)
+    ? '/api/checkin'
+    : 'https://pipeline1-app-sjb7zjvz.edgeone.dev/api/checkin';
+
+function ckApiPost(action, key, data, cb) {
+    fetch(CK_API + '?action=' + action, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ action: action, key: key, data: data || undefined })
+    }).then(function (r) {
+        if (r.status === 401) {
+            authClear(); save();
+            showLogin('登录已过期，请重新登录');
+            cb(false, '登录已过期');
+            return;
+        }
+        return r.json().then(function (res) {
+            cb(!!(res && res.success), (res && res.message) || '');
+        }, function () { cb(false, '响应解析失败'); });
+    }).catch(function () { cb(false, '网络错误'); });
+}
+
+function s3Upload(key, base64, cb) { ckApiPost('upload', key, base64, cb); }
+function s3Delete(key, cb) { ckApiPost('delete', key, null, function (ok) { cb(ok); }); }
+
+// ===== 启动 =====
+bootAuth();
+</script>
+</body>
+</html>
