@@ -1,0 +1,1 @@
+{"endpoint": "https://s3.cloud.ru", "region": "ru-central-1", "bucket": "pipeline-checkin-001", "ak": "86326236-2484-42f9-9659-505120034b25:c0d993a83c3da2f149c954b6152514db", "sk": "31e3c9123effcd4a40308a8b53361b01", "prefix": "checkin/", "publicBase": ""}
