@@ -1236,7 +1236,7 @@
         </div>
 
         <button class="ck-shoot" id="ckShoot" onclick="ckTakePhoto()">📷 拍照打卡</button>
-        <div class="ck-hint" id="ckHint">拍照后自动加时间水印并保存到本机<br>上传功能待配置后启用</div>
+        <div class="ck-hint" id="ckHint">拍照自动加水印、存本机相册并上传后台</div>
 
         <div class="ck-rec-head">
             <b>打卡记录</b>
@@ -7597,6 +7597,46 @@ function ckRefreshUser() {
     if (el) el.textContent = currentUser ? ('👤 ' + currentUser) : '👤 未设置姓名';
 }
 
+// 60 天自动清理：删除本机过期打卡照片与记录（后台 S3 那份由 bucket 生命周期规则自动删）
+// 记录驱动按日期删；另整删 3 个月前的月份目录兜底（无记录对应的孤儿文件）
+function ckCleanupOld() {
+    if (!IS_APP || typeof plus === 'undefined') return;
+    var cutoff = Date.now() - 60 * 86400000;
+    var d = new Date(cutoff);
+    var cut = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    var removed = ckRecords.filter(function (r) { return r.date && r.date < cut; });
+    if (removed.length) {
+        ckRecords = ckRecords.filter(function (r) { return !(r.date && r.date < cut); });
+        removed.forEach(function (r) {
+            [r.file, r.fileS].forEach(function (rel) {
+                if (!rel) return;
+                try {
+                    plus.io.resolveLocalFileSystemURL('_doc/' + rel, function (en) {
+                        try { en.remove(function () {}, function () {}); } catch (e) {}
+                    }, function () {});
+                } catch (e) {}
+            });
+        });
+        lsSet(CK_REC_KEY, ckRecords);
+        console.log('ckCleanupOld: 清理 ' + removed.length + ' 条过期记录（<' + cut + '）');
+    }
+    // 兜底：整删 3 个月前的月份子目录（checkin/YYYY-MM/），覆盖记录已丢失的孤儿文件
+    try {
+        var now3 = new Date();
+        now3 = new Date(now3.getFullYear(), now3.getMonth() - 2, 1);   // 当前月-2，如今天 2026-12 → 2026-10
+        var cutMonth = now3.getFullYear() + '-' + String(now3.getMonth() + 1).padStart(2, '0');
+        plus.io.resolveLocalFileSystemURL(CK_DIR, function (dir) {
+            dir.createReader().readEntries(function (subs) {
+                subs.forEach(function (sub) {
+                    if (sub.isDirectory && /^[12]\d{3}-\d{2}$/.test(sub.name) && sub.name < cutMonth) {
+                        try { sub.removeRecursively(function () {}, function () {}); } catch (e) {}
+                    }
+                });
+            }, function () {});
+        }, function () {});
+    } catch (e) {}
+}
+
 function ckInit() {
     ckRecords = lsGet(CK_REC_KEY, []);
     if (!Array.isArray(ckRecords)) ckRecords = [];
@@ -7610,7 +7650,9 @@ function ckInit() {
     ckTick();
     if (ckTimer) clearInterval(ckTimer);
     ckTimer = setInterval(ckTick, 1000);
+    ckCleanupOld();                                     // 60 天前本机打卡照片自动清理
     ckRender();
+    setTimeout(ckRetryPending, 2500);   // 启动后补传未上传的照片
 }
 
 function ckTick() {
@@ -7722,7 +7764,7 @@ function ckProcessPhoto(srcPath) {
                         area: ckArea,
                         date: n.full,
                         time: n.time,
-                        file: 'checkin/' + n.full + '/' + n.stamp + '_' + ckType + '_' + safeName + '.jpg'
+                        file: 'checkin/' + n.full.slice(0, 7) + '/' + n.stamp + '_' + ckType + '_' + safeName + '.jpg'
                     };
                     // 只存压缩版（约109KB），不留原图；相机临时原图用后即删
                     ckMakeThumb(wmBase64, function (thumbB64) {
@@ -7737,12 +7779,40 @@ function ckProcessPhoto(srcPath) {
                                     try { te.remove(function () {}, function () {}); } catch (e) {}
                                 }, function () {});
                             } catch (e) {}
+                            rec.up = 0;   // 上传状态：0=待上传 1=已上传
+                            // 同一人 + 同一天 + 同一类型 只保留最后一次打卡（以最后一次上传为准）
+                            var oldRecs = ckRecords.filter(function (r0) {
+                                return r0.name === rec.name && r0.type === rec.type && r0.date === rec.date;
+                            });
+                            if (oldRecs.length) {
+                                ckRecords = ckRecords.filter(function (r0) {
+                                    return !(r0.name === rec.name && r0.type === rec.type && r0.date === rec.date);
+                                });
+                                oldRecs.forEach(function (r0) {
+                                    // 删本机压缩版文件
+                                    try {
+                                        plus.io.resolveLocalFileSystemURL('_doc/' + r0.file, function (en) {
+                                            try { en.remove(function () {}, function () {}); } catch (e) {}
+                                        }, function () {});
+                                    } catch (e) {}
+                                    // 删后台旧照片（已上传过的）
+                                    if (r0.up === 1 && r0.file) ckS3Delete(r0.file, function () {});
+                                });
+                            }
                             ckRecords.unshift(rec);
                             lsSet(CK_REC_KEY, ckRecords);
                             ckRender();
-                            // 同步写一份到系统独立相册「打卡照片」（失败不影响打卡成功）
+                            // 同步写一份到系统主相册（失败不影响打卡成功）
                             ckSaveToAlbum(rec.file, function (okAlbum) {
                                 showToast('✅ 打卡成功：' + ckType + ' ' + n.time + (okAlbum ? ' · 已存入相册' : ''));
+                            });
+                            // 自动上传后台（失败不影响打卡成功，稍后自动重试）
+                            ckS3Upload(rec.file, thumbB64, function (okUp, msg) {
+                                rec.up = okUp ? 1 : 0;
+                                rec.upMsg = okUp ? '' : (msg || '');
+                                lsSet(CK_REC_KEY, ckRecords);
+                                ckRender();
+                                if (!okUp) showToast('⚠️ 已存本机，上传失败将自动重试');
                             });
                         });
                     });
@@ -7860,6 +7930,214 @@ function ckSaveToAlbum(relPath, cb) {
     } catch (e) { cb(false); }
 }
 
+// ============================================================
+//              Cloud.ru S3 上传通道（SigV4 纯 JS）
+// key 约定与桌面端一致：checkin/YYYY-MM/时间_类型_姓名.jpg
+// ============================================================
+var CK_S3 = {
+    endpoint: 'https://s3.cloud.ru',
+    host: 's3.cloud.ru',
+    region: 'ru-central-1',
+    bucket: 'pipeline-checkin-001',
+    ak: '86326236-2484-42f9-9659-505120034b25:c0d993a83c3da2f149c954b6152514db',
+    sk: '31e3c9123effcd4a40308a8b53361b01'
+};
+
+function ckUriEncode(str, encodeSlash) {
+    return encodeURIComponent(str).replace(/[!'()*]/g, function (c) {
+        return '%' + c.charCodeAt(0).toString(16).toUpperCase();
+    }).replace(/%2F/g, encodeSlash ? '%2F' : '/');
+}
+
+// SHA-256（输入为 latin1 二进制字符串，输出 hex）
+function ckSha256(ascii) {
+    function rightRotate(v, a) { return (v >>> a) | (v << (32 - a)); }
+    var maxWord = Math.pow(2, 32);
+    var i, j, result = '';
+    var words = [], asciiBitLength = ascii.length * 8;
+    var hash = [], k = [], primeCounter = 0;
+    var isComposite = {};
+    for (var candidate = 2; primeCounter < 64; candidate++) {
+        if (!isComposite[candidate]) {
+            for (i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+            hash[primeCounter] = (Math.pow(candidate, .5) * maxWord) | 0;
+            k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+        }
+    }
+    ascii += '\x80';
+    while (ascii.length % 64 - 56) ascii += '\x00';
+    for (i = 0; i < ascii.length; i++) {
+        j = ascii.charCodeAt(i) & 0xFF;
+        words[i >> 2] |= j << ((3 - i) % 4) * 8;
+    }
+    words[words.length] = ((asciiBitLength / maxWord) | 0);
+    words[words.length] = (asciiBitLength);
+    for (j = 0; j < words.length;) {
+        var w = words.slice(j, j += 16);
+        var oldHash = hash;
+        hash = hash.slice(0, 8);
+        for (i = 0; i < 64; i++) {
+            var w15 = w[i - 15], w2 = w[i - 2];
+            var a = hash[0], e = hash[4];
+            var temp1 = hash[7]
+                + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+                + ((e & hash[5]) ^ ((~e) & hash[6]))
+                + k[i]
+                + (w[i] = (i < 16) ? w[i] : (
+                    w[i - 16]
+                    + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+                    + w[i - 7]
+                    + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+                ) | 0);
+            var temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+                + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+            hash = [(temp1 + temp2) | 0].concat(hash);
+            hash[4] = (hash[4] + temp1) | 0;
+        }
+        for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+    }
+    for (i = 0; i < 8; i++) {
+        for (j = 3; j + 1; j--) {
+            var b = (hash[i] >> (j * 8)) & 255;
+            result += ((b < 16) ? 0 : '') + b.toString(16);
+        }
+    }
+    return result;
+}
+
+function ckBinFromHex(hex) {
+    var out = '';
+    for (var i = 0; i < hex.length; i += 2) out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+    return out;
+}
+function ckBinToHex(bin) {
+    var out = '';
+    for (var i = 0; i < bin.length; i++) {
+        var b = bin.charCodeAt(i) & 0xFF;
+        out += (b < 16 ? '0' : '') + b.toString(16);
+    }
+    return out;
+}
+// HMAC-SHA256：key/msg 为 latin1 二进制字符串；hex=true 输出 hex，否则输出二进制字符串
+function ckHmac(keyStr, msgStr, wantHex) {
+    if (keyStr.length > 64) keyStr = ckBinFromHex(ckSha256(keyStr));
+    var okey = '', ikey = '';
+    for (var i = 0; i < 64; i++) {
+        var c = i < keyStr.length ? (keyStr.charCodeAt(i) & 0xFF) : 0;
+        okey += String.fromCharCode(c ^ 0x5c);
+        ikey += String.fromCharCode(c ^ 0x36);
+    }
+    var macBin = ckBinFromHex(ckSha256(okey + ckBinFromHex(ckSha256(ikey + msgStr))));
+    return wantHex ? ckBinToHex(macBin) : macBin;
+}
+
+// 直传一张照片（base64 JPEG）。cb(ok, msg)
+function ckS3Upload(key, base64, cb) {
+    try {
+        var bin = atob(base64);
+        var u8 = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        var pathEnc = ckUriEncode('/' + CK_S3.bucket + '/' + key, false);
+        var payloadHash = ckSha256(bin);
+        var amzIso = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
+        var day = amzIso.slice(0, 8);
+        var names = ['host', 'x-amz-content-sha256', 'x-amz-date'];
+        var hv = { host: CK_S3.host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzIso };
+        var canonicalHeaders = names.map(function (n) { return n + ':' + hv[n] + '\n'; }).join('');
+        var signedHeaders = names.join(';');
+        var canonicalRequest = ['PUT', pathEnc, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
+        var scope = day + '/' + CK_S3.region + '/s3/aws4_request';
+        var sts = ['AWS4-HMAC-SHA256', amzIso, scope, ckSha256(canonicalRequest)].join('\n');
+        var k = ckHmac('AWS4' + CK_S3.sk, day, false);
+        k = ckHmac(k, CK_S3.region, false);
+        k = ckHmac(k, 's3', false);
+        k = ckHmac(k, 'aws4_request', false);
+        var sig = ckHmac(k, sts, true);
+        var auth = 'AWS4-HMAC-SHA256 Credential=' + CK_S3.ak + '/' + scope +
+            ', SignedHeaders=' + signedHeaders + ', Signature=' + sig;
+        var xhr = new XMLHttpRequest();
+        xhr.open('PUT', CK_S3.endpoint + pathEnc, true);
+        xhr.timeout = 60000;
+        xhr.setRequestHeader('x-amz-content-sha256', payloadHash);
+        xhr.setRequestHeader('x-amz-date', amzIso);
+        xhr.setRequestHeader('Authorization', auth);
+        xhr.onload = function () {
+            if (xhr.status >= 200 && xhr.status < 300) cb(true, '');
+            else cb(false, 'S3 ' + xhr.status + ' ' + String(xhr.responseText || '').slice(0, 120));
+        };
+        xhr.onerror = function () { cb(false, '网络错误'); };
+        xhr.ontimeout = function () { cb(false, '上传超时'); };
+        xhr.send(new Blob([u8], { type: 'image/jpeg' }));
+    } catch (e) { cb(false, (e && e.message) || String(e)); }
+}
+
+// 删除后台一张照片（S3 DELETE，SigV4 空负载签名）。cb(ok)
+function ckS3Delete(key, cb) {
+    try {
+        var pathEnc = ckUriEncode('/' + CK_S3.bucket + '/' + key, false);
+        var emptyHash = ckSha256('');
+        var amzIso = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
+        var day = amzIso.slice(0, 8);
+        var names = ['host', 'x-amz-content-sha256', 'x-amz-date'];
+        var hv = { host: CK_S3.host, 'x-amz-content-sha256': emptyHash, 'x-amz-date': amzIso };
+        var canonicalHeaders = names.map(function (n) { return n + ':' + hv[n] + '\n'; }).join('');
+        var signedHeaders = names.join(';');
+        var canonicalRequest = ['DELETE', pathEnc, '', canonicalHeaders, signedHeaders, emptyHash].join('\n');
+        var scope = day + '/' + CK_S3.region + '/s3/aws4_request';
+        var sts = ['AWS4-HMAC-SHA256', amzIso, scope, ckSha256(canonicalRequest)].join('\n');
+        var k = ckHmac('AWS4' + CK_S3.sk, day, false);
+        k = ckHmac(k, CK_S3.region, false);
+        k = ckHmac(k, 's3', false);
+        k = ckHmac(k, 'aws4_request', false);
+        var sig = ckHmac(k, sts, true);
+        var auth = 'AWS4-HMAC-SHA256 Credential=' + CK_S3.ak + '/' + scope +
+            ', SignedHeaders=' + signedHeaders + ', Signature=' + sig;
+        var xhr = new XMLHttpRequest();
+        xhr.open('DELETE', CK_S3.endpoint + pathEnc, true);
+        xhr.timeout = 30000;
+        xhr.setRequestHeader('x-amz-content-sha256', emptyHash);
+        xhr.setRequestHeader('x-amz-date', amzIso);
+        xhr.setRequestHeader('Authorization', auth);
+        xhr.onload = function () { cb(xhr.status >= 200 && xhr.status < 300 || xhr.status === 404); };
+        xhr.onerror = function () { cb(false); };
+        xhr.ontimeout = function () { cb(false); };
+        xhr.send();
+    } catch (e) { cb(false); }
+}
+
+// 重试上传：打卡成功但未上传的记录（本机文件仍在）
+function ckRetryPending() {
+    if (!IS_APP) return;
+    var pend = ckRecords.filter(function (r) { return r.up === 0 && r.file; }).slice(0, 8);
+    if (!pend.length) return;
+    var i = 0;
+    function next() {
+        if (i >= pend.length) return;
+        var r = pend[i++];
+        plus.io.resolveLocalFileSystemURL('_doc/' + r.file, function (entry) {
+            entry.file(function (f) {
+                var rd = new plus.io.FileReader();
+                rd.onloadend = function () {
+                    var b = String(rd.result || '');
+                    var c = b.indexOf(',');
+                    if (c >= 0) b = b.slice(c + 1);
+                    if (!b) { next(); return; }
+                    ckS3Upload(r.file, b, function (ok, msg) {
+                        r.up = ok ? 1 : 0;
+                        r.upMsg = ok ? '' : (msg || '');
+                        lsSet(CK_REC_KEY, ckRecords);
+                        ckRender();
+                        next();
+                    });
+                };
+                rd.onerror = function () { next(); };
+                rd.readAsDataURL(f);
+            }, function () { next(); });
+        }, function () { next(); });
+    }
+    next();
+}
+
 function ckRecPath(rec) {
     try { return plus.io.convertLocalFileSystemURL('_doc/') + rec.file; }
     catch (e) { return ''; }
@@ -7882,10 +8160,13 @@ function ckRender() {
     var html = '';
     ckRecords.slice(0, 50).forEach(function (r, i) {
         var p = ckRecPath(r);
+        var upBadge = r.up === 1
+            ? '<span style="color:var(--green-primary);font-size:10px;">已上传</span>'
+            : (r.up === 0 ? '<span style="color:#FA5151;font-size:10px;">待上传</span>' : '');
         html += '<div class="ck-rec">' +
             '<img class="ck-rec-thumb" src="' + (IS_APP ? p : '') + '" onclick="ckOpen(' + i + ')" />' +
             '<div class="ck-rec-info" onclick="ckOpen(' + i + ')">' +
-                '<div class="ck-rec-t1">' + escapeHtml(r.type) + ' · ' + escapeHtml(r.name) + '</div>' +
+                '<div class="ck-rec-t1">' + escapeHtml(r.type) + ' · ' + escapeHtml(r.name) + ' ' + upBadge + '</div>' +
                 '<div class="ck-rec-t2">' + (r.area ? escapeHtml(r.area) + ' · ' : '') + escapeHtml(r.date) + ' ' + escapeHtml(r.time) + '</div>' +
             '</div>' +
             '<button class="ck-rec-del" onclick="ckDelete(' + i + ')">删除</button>' +
@@ -7907,7 +8188,7 @@ function ckOpen(i) {
 function ckDelete(i) {
     var r = ckRecords[i];
     if (!r) return;
-    if (!confirm('删除这条打卡记录？\n' + r.type + ' ' + r.time + '\n（照片文件也会删除）')) return;
+    if (!confirm('删除这条打卡记录？\n' + r.type + ' ' + r.time + '\n（本机照片和后台已上传照片都会删除）')) return;
     try {
         if (typeof plus !== 'undefined' && plus.io) {
             var root = plus.io.convertLocalFileSystemURL('_doc/');
@@ -7917,6 +8198,8 @@ function ckDelete(i) {
             });
         }
     } catch (e) {}
+    // 后台已上传的也一并删除
+    if (r.up === 1 && r.file) ckS3Delete(r.file, function () {});
     ckRecords.splice(i, 1);
     lsSet(CK_REC_KEY, ckRecords);
     ckRender();
