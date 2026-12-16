@@ -7655,7 +7655,7 @@ function ckSetClockAlarms() {
     var Intent = plus.android.importClass('android.content.Intent');
     var AL = plus.android.importClass('java.util.ArrayList');
     var IntCls = plus.android.importClass('java.lang.Integer');   // DAYS 必须是 Integer 列表，JS 数字默认转 Double 会被时钟忽略
-    // 周一~周五（Calendar.DAY_OF_WEEK：周日=1 … 周六=7 → 工作日 2,3,4,5,6）
+    // 周一~周五（Calendar.DAY_OF_WEEK：周日=1 … 周六=7 → 工作日 2,3,4,5,6；已实测小米时钟按此约定解析）
     var ALARMS = [
         [7, 20, '上班打卡'],
         [12, 0, '中午下班打卡'],
