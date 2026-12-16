@@ -7653,8 +7653,8 @@ function ckSetClockAlarms() {
     if (flag && !confirm('打卡闹铃之前已设置过，重复设置会在时钟里多出同名闹铃。\n\n要再设置一遍吗？')) return;
     var main = plus.android.runtimeMainActivity();
     var Intent = plus.android.importClass('android.content.Intent');
-    var AL = null;
-    try { AL = plus.android.importClass('java.util.ArrayList'); } catch (e0) {}
+    var AL = plus.android.importClass('java.util.ArrayList');
+    var IntCls = plus.android.importClass('java.lang.Integer');   // DAYS 必须是 Integer 列表，JS 数字默认转 Double 会被时钟忽略
     // 周一~周五（Calendar.DAY_OF_WEEK：周日=1 … 周六=7 → 工作日 2,3,4,5,6）
     var ALARMS = [
         [7, 20, '上班打卡'],
@@ -7662,7 +7662,7 @@ function ckSetClockAlarms() {
         [13, 0, '中午上班打卡'],
         [18, 30, '下午下班打卡']
     ];
-    var ok = 0, lastErr = '';
+    var ok = 0, lastErr = '', daysOk = true;
     ALARMS.forEach(function (a) {
         try {
             var it = new Intent('android.intent.action.SET_ALARM');
@@ -7671,20 +7671,18 @@ function ckSetClockAlarms() {
             it.putExtra('android.intent.extra.alarm.MESSAGE', a[2]);
             it.putExtra('android.intent.extra.alarm.VIBRATE', true);
             try { it.putExtra('android.intent.extra.alarm.SKIP_UI', true); } catch (e1) {}
-            if (AL) {
-                try {
-                    var days = new AL();
-                    [2, 3, 4, 5, 6].forEach(function (d) { days.add(d); });
-                    it.putExtra('android.intent.extra.alarm.DAYS', days);
-                } catch (e2) {}
-            }
+            try {
+                var days = new AL();
+                [2, 3, 4, 5, 6].forEach(function (d) { days.add(new IntCls(d)); });
+                it.putExtra('android.intent.extra.alarm.DAYS', days);
+            } catch (e2) { daysOk = false; }
             main.startActivity(it);
             ok++;
         } catch (e3) { lastErr = (e3 && e3.message) || String(e3); }
     });
     if (ok) {
         lsSet('pd.clock.alarms.set', '1');
-        showToast('✅ 已设置 ' + ok + ' 个打卡闹铃，到点由系统时钟响铃');
+        showToast('✅ 已设置 ' + ok + ' 个打卡闹铃' + (daysOk ? '（周一至周五重复）' : '⚠️ 重复日未生效，请在时钟里手动设为工作日'));
     } else {
         showToast('❌ 设置失败：' + (lastErr || '系统不支持'));
     }
