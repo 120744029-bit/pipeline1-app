@@ -1221,7 +1221,7 @@
                 <button class="ck-type-btn" id="ckType1" onclick="ckSelectType('中午下班')">中午下班</button>
                 <button class="ck-type-btn" id="ckType2" onclick="ckSelectType('中午上班')">中午上班</button>
                 <button class="ck-type-btn" id="ckType3" onclick="ckSelectType('下午下班')">下午下班</button>
-                <button class="ck-type-btn" id="ckType4" onclick="ckSelectType('加班')">加班</button>
+                <button class="ck-type-btn" id="ckType4" onclick="ckSelectType('加班下班')">加班下班</button>
             </div>
             <div class="ck-field">
                 <label class="ck-label" for="ckArea">施工区域 <span style="color:var(--red-text);">*</span></label>
@@ -7569,7 +7569,7 @@ function wrFillFromRecord(rec, readonly, noData) {    wrReadonly = readonly;
 var CK_REC_KEY = 'pd.checkin.records.v1';       // 打卡记录元数据
 var CK_TYPE_KEY = 'pd.checkin.type.v1';          // 上次选的打卡类型
 var CK_AREA_KEY = 'pd.checkin.area.v1';          // 上次输入的施工区域
-var CK_TYPES = ['早上上班', '中午下班', '中午上班', '下午下班', '加班'];
+var CK_TYPES = ['早上上班', '中午下班', '中午上班', '下午下班', '加班下班'];
 var CK_DIR = '_doc/checkin/';                    // 照片存放目录（应用私有）
 var ckType = CK_TYPES[0];
 var ckArea = '';
@@ -7587,13 +7587,30 @@ function ckNowDate() {
     };
 }
 
-function ckSelectType(t) {
+// 当前时段允许的打卡类型（分钟制）：11点前早上上班 / 11:00-12:30中午下班 / 12:31-14:30中午上班 / 14:31-19:00下午下班 / 19点后加班下班
+function ckAllowedType() {
+    var n = new Date();
+    var m = n.getHours() * 60 + n.getMinutes();
+    if (m < 660) return '早上上班';
+    if (m <= 750) return '中午下班';
+    if (m <= 870) return '中午上班';
+    if (m <= 1140) return '下午下班';
+    return '加班下班';
+}
+
+function ckApplyType(t) {
     ckType = t;
     lsSet(CK_TYPE_KEY, t);
     CK_TYPES.forEach(function (k, idx) {
         var el = document.getElementById('ckType' + idx);
         if (el) el.classList.toggle('active', k === t);
     });
+}
+
+function ckSelectType(t) {
+    var allow = ckAllowedType();
+    if (t !== allow) { showToast('⏰ 当前时段只能打「' + allow + '」'); t = allow; }
+    ckApplyType(t);
 }
 
 function ckEditUser() {
@@ -7713,6 +7730,12 @@ function ckTick() {
     var wk = ['日', '一', '二', '三', '四', '五', '六'][n.d.getDay()];
     var todayEl = document.getElementById('ckToday');
     if (todayEl) todayEl.textContent = n.full + ' 星期' + wk;
+    // 跨时段自动切换打卡类型
+    var allow = ckAllowedType();
+    if (ckType !== allow) {
+        ckApplyType(allow);
+        showToast('⏰ 已切换到「' + allow + '」时段');
+    }
 }
 
 // 拍照：用 Native.js 直接发 ACTION_IMAGE_CAPTURE，带 CAMERA_FACING_FRONT 强制前置
@@ -7731,6 +7754,14 @@ function ckTakePhoto() {
         return;
     }
     lsSet(CK_AREA_KEY, ckArea);   // 记住本次施工区域
+    // 该时段已打过卡：必须先删除上一条记录才能重新打卡
+    var allow = ckAllowedType();
+    if (ckType !== allow) ckApplyType(allow);
+    var today = ckNowDate().full;
+    var dup = ckRecords.some(function (r0) {
+        return r0.name === currentUser && r0.type === ckType && r0.date === today;
+    });
+    if (dup) { showToast('⏰ ' + ckType + ' 已打过卡，请先在打卡记录里删除上一条，才能重新打卡'); return; }
     var btn = document.getElementById('ckShoot');
     if (btn) { btn.disabled = true; btn.textContent = '📷 拍照中…'; }
     try {

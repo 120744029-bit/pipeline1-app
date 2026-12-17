@@ -166,7 +166,7 @@ function logout() {
 }
 
 // ===== 打卡状态 =====
-var TYPES = ['早上上班', '中午下班', '中午上班', '下午下班', '加班'];
+var TYPES = ['早上上班', '中午下班', '中午上班', '下午下班', '加班下班'];
 var ckType = localStorage.getItem('cw.type') || TYPES[0];
 if (TYPES.indexOf(ckType) < 0) ckType = TYPES[0];
 var ckName = '';
@@ -196,6 +196,17 @@ function escapeHtml(s) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
 }
+// 当前时段允许的打卡类型：11点前早上上班 / 11:00-12:30中午下班 / 12:31-14:30中午上班 / 14:31-19:00下午下班 / 19点后加班下班
+function allowedType() {
+    var n = new Date();
+    var m = n.getHours() * 60 + n.getMinutes();
+    if (m < 660) return '早上上班';
+    if (m <= 750) return '中午下班';
+    if (m <= 870) return '中午上班';
+    if (m <= 1140) return '下午下班';
+    return '加班下班';
+}
+
 function save() {
     localStorage.setItem('cw.records', JSON.stringify(ckRecords));
     localStorage.setItem('cw.area', ckArea);
@@ -214,11 +225,19 @@ function render() {
     document.getElementById('nameEl').textContent = '👤 ' + (ckName || '未设置姓名');
     var box = document.getElementById('types');
     box.innerHTML = '';
+    var allow = allowedType();
+    if (ckType !== allow) { ckType = allow; save(); }
+    var today = nowDate().full;
+    var doneToday = {};
+    ckRecords.forEach(function (r) { if (r.date === today) doneToday[r.type] = true; });
     TYPES.forEach(function (t, i) {
         var b = document.createElement('button');
         b.className = 'tbtn' + (t === ckType ? ' on' : '');
-        b.textContent = t;
-        b.onclick = function () { ckType = t; save(); render(); };
+        b.textContent = t + (doneToday[t] ? ' ✓' : '');
+        b.onclick = function () {
+            if (t !== allow) { toast('⏰ 当前时段只能打「' + allow + '」'); return; }
+            ckType = t; save(); render();
+        };
         box.appendChild(b);
     });
     var areaEl = document.getElementById('area');
@@ -251,7 +270,11 @@ document.getElementById('area').addEventListener('input', function () {
     save();
     document.getElementById('areaErr').style.display = 'none';
 });
-setInterval(function () { document.getElementById('clock').textContent = nowDate().time; }, 1000);
+setInterval(function () {
+    document.getElementById('clock').textContent = nowDate().time;
+    var allow = allowedType();
+    if (ckType !== allow) { ckType = allow; save(); render(); toast('⏰ 已切换到「' + allow + '」时段'); }
+}, 1000);
 document.getElementById('clock').textContent = nowDate().time;
 
 function pick() {
@@ -269,6 +292,17 @@ function pick() {
 function onFile(input) {
     var f = input.files && input.files[0];
     if (!f) return;
+    var allow = allowedType();
+    if (ckType !== allow) { ckType = allow; save(); }
+    var today = nowDate().full;
+    var dup = ckRecords.some(function (r0) {
+        return r0.name === ckName && r0.type === ckType && r0.date === today;
+    });
+    if (dup) {
+        toast('⏰ ' + ckType + ' 已打过卡，请先删除上一条记录，才能重新打卡');
+        input.value = '';
+        return;
+    }
     ckProcessing = true;
     var btn = document.getElementById('shot');
     btn.disabled = true; btn.textContent = '处理中…';
