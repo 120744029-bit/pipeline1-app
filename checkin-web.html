@@ -71,6 +71,7 @@ main { padding: 14px 14px calc(24px + env(safe-area-inset-bottom)); max-width: 5
 </main>
 <button id="shot" onclick="pick()">📷 拍照打卡</button>
 <input type="file" id="file" accept="image/*" capture="environment" style="display:none" onchange="onFile(this)">
+<button id="saveAlbum" onclick="saveAlbum()" style="display:none;position:fixed;bottom:76px;left:14px;right:14px;width:auto">💾 保存这张照片到相册</button>
 <div class="toast" id="toast"></div>
 
 <!-- 登录页 -->
@@ -288,6 +289,34 @@ function pick() {
     document.getElementById('file').click();
 }
 
+// ===== 保存到相册（iOS Safari：Web Share API 弹分享面板选「存储图像」；不支持则下载）=====
+var lastThumb = null;
+function b64ToFile(b64, name) {
+    var bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new File([u8], name, { type: 'image/jpeg' });
+}
+function saveAlbum() {
+    if (!lastThumb) { toast('没有可保存的照片'); return; }
+    var n = nowDate();
+    var f = b64ToFile(lastThumb, '打卡_' + ckType + '_' + n.full + '.jpg');
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+        navigator.share({ files: [f], title: '打卡照片' }).then(function () {
+            toast('✅ 已通过分享面板保存（选「存储图像」）');
+        }).catch(function (e) { if (e && e.name !== 'AbortError') fallbackSave(f); });
+    } else {
+        fallbackSave(f);
+    }
+}
+function fallbackSave(f) {
+    var url = URL.createObjectURL(f);
+    var a = document.createElement('a');
+    a.href = url; a.download = f.name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 3000);
+    toast('已开始下载，可在「文件」App 里保存到相册');
+}
+
 // ===== 拍照处理 =====
 function onFile(input) {
     var f = input.files && input.files[0];
@@ -328,6 +357,8 @@ function onFile(input) {
         btn.disabled = false; btn.textContent = '📷 拍照打卡';
     }
     function finish(n, thumbB64) {
+        lastThumb = thumbB64;
+        document.getElementById('saveAlbum').style.display = 'block';
         var safeName = ckName.replace(/[\/\\:*?"<>|]/g, '').trim();
         var rec = {
             id: 'ck_' + n.stamp,
