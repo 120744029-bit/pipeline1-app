@@ -1,8 +1,8 @@
 {
-    "version": "4.4.45",
-    "updateTime": "2026-12-10 08:30:00",
+    "version": "4.4.49",
+    "updateTime": "2026-12-17 13:37:08",
     "dataUpdateTime": "2026-12-16 16:29:01",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "检测时间改为历史数组：每次复检拍片时间累积保存，委托卡片显示最近检测时间和检测次数；多选导出检测时间列列出全部时间。",
-    "updatedAt": "2026-12-10 08:30"
+    "updateLog": "版本回退：内容与 4.4.45 完全一致（原有功能不变），用于覆盖此前误发的更新。",
+    "updatedAt": "2026-12-17 13:37"
 }

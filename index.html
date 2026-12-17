@@ -1221,21 +1221,21 @@
                 <button class="ck-type-btn" id="ckType1" onclick="ckSelectType('中午下班')">中午下班</button>
                 <button class="ck-type-btn" id="ckType2" onclick="ckSelectType('中午上班')">中午上班</button>
                 <button class="ck-type-btn" id="ckType3" onclick="ckSelectType('下午下班')">下午下班</button>
-                <button class="ck-type-btn" id="ckType4" onclick="ckSelectType('加班下班')">加班下班</button>
+                <button class="ck-type-btn" id="ckType4" onclick="ckSelectType('加班')">加班</button>
             </div>
             <div class="ck-field">
                 <label class="ck-label" for="ckArea">施工区域 <span style="color:var(--red-text);">*</span></label>
                 <input class="ck-area-input" id="ckArea" type="text" maxlength="40" placeholder="必填，请输入施工区域" autocomplete="off">
             </div>
             <div class="ck-user-row">
-                <span class="ck-user-name" id="ckUser">👤 未登录</span>
+                <span class="ck-user-name" id="ckUser">👤 未设置姓名</span>
+                <button class="ck-user-edit" onclick="ckEditUser()">修改</button>
             </div>
             <div class="ck-now" id="ckNow">--:--:--</div>
             <div class="ck-today" id="ckToday"></div>
         </div>
 
         <button class="ck-shoot" id="ckShoot" onclick="ckTakePhoto()">📷 拍照打卡</button>
-        <button class="ck-shoot" id="ckAlbumPick" onclick="ckPickFromAlbum()" style="background:var(--blue-soft,#e8f1fd);color:var(--blue,#2b6de5)">🖼 从相册选照片打卡</button>
         <div class="ck-hint" id="ckHint">拍照自动加水印、存本机相册并上传后台</div>
 
         <div class="ck-card" style="margin-top:12px">
@@ -1250,10 +1250,6 @@
         <div class="ck-rec-head">
             <b>打卡记录</b>
             <span id="ckRecStat">今日 0 次</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">
-            <input type="date" id="ckRecDate" onchange="ckRecDateChanged()" style="flex:1;background:var(--bg-input);border:1px solid var(--border);border-radius:8px;color:var(--text-primary);padding:6px 8px;font-size:calc(13px * var(--font-scale))">
-            <button id="ckRecBack" onclick="ckRecToday()" style="display:none;background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;color:var(--text-primary);padding:6px 12px;font-size:calc(13px * var(--font-scale))">↩ 今天</button>
         </div>
         <div id="ckRecList"></div>
     </div>
@@ -5835,9 +5831,9 @@ function startApp() {
 
     // 立即切换页面（先用缓存展示）
     // ★ 崩溃隔离：首屏渲染失败不能阻断后面的数据队列和热更新。
-    console.log('📄 立即切换到工作量页（先用缓存秒显）...');
+    console.log('📄 立即切换到打卡页（先用缓存秒显）...');
     try {
-        switchPage('work');   // 默认打开就是工作量页
+        switchPage('checkin');   // 默认打开就是打卡页
     } catch (e) {
         console.error('⚠️ 工作量首屏渲染异常（已隔离，不影响其它页面/数据/更新）：' + (e && e.message));
         var _wb = document.getElementById('workDailyContent');
@@ -7573,7 +7569,7 @@ function wrFillFromRecord(rec, readonly, noData) {    wrReadonly = readonly;
 var CK_REC_KEY = 'pd.checkin.records.v1';       // 打卡记录元数据
 var CK_TYPE_KEY = 'pd.checkin.type.v1';          // 上次选的打卡类型
 var CK_AREA_KEY = 'pd.checkin.area.v1';          // 上次输入的施工区域
-var CK_TYPES = ['早上上班', '中午下班', '中午上班', '下午下班', '加班下班'];
+var CK_TYPES = ['早上上班', '中午下班', '中午上班', '下午下班', '加班'];
 var CK_DIR = '_doc/checkin/';                    // 照片存放目录（应用私有）
 var ckType = CK_TYPES[0];
 var ckArea = '';
@@ -7591,30 +7587,13 @@ function ckNowDate() {
     };
 }
 
-// 当前时段允许的打卡类型（分钟制）：11点前早上上班 / 11:00-12:30中午下班 / 12:31-14:30中午上班 / 14:31-19:00下午下班 / 19点后加班下班
-function ckAllowedType() {
-    var n = new Date();
-    var m = n.getHours() * 60 + n.getMinutes();
-    if (m < 660) return '早上上班';
-    if (m <= 750) return '中午下班';
-    if (m <= 870) return '中午上班';
-    if (m <= 1140) return '下午下班';
-    return '加班下班';
-}
-
-function ckApplyType(t) {
+function ckSelectType(t) {
     ckType = t;
     lsSet(CK_TYPE_KEY, t);
     CK_TYPES.forEach(function (k, idx) {
         var el = document.getElementById('ckType' + idx);
         if (el) el.classList.toggle('active', k === t);
     });
-}
-
-function ckSelectType(t) {
-    var allow = ckAllowedType();
-    if (t !== allow) { showToast('⏰ 当前时段只能打「' + allow + '」'); t = allow; }
-    ckApplyType(t);
 }
 
 function ckEditUser() {
@@ -7624,10 +7603,7 @@ function ckEditUser() {
 
 function ckRefreshUser() {
     var el = document.getElementById('ckUser');
-    if (!el) return;
-    // 姓名显示以登录账号为准（登录后不可手改，防冒名）
-    var nm = (typeof authUser !== 'undefined' && authUser && authUser.name) ? authUser.name : currentUser;
-    el.textContent = nm ? ('👤 ' + nm) : '👤 未登录';
+    if (el) el.textContent = currentUser ? ('👤 ' + currentUser) : '👤 未设置姓名';
 }
 
 // 60 天自动清理：删除本机过期打卡照片与记录（后台 S3 那份由 bucket 生命周期规则自动删）
@@ -7737,55 +7713,16 @@ function ckTick() {
     var wk = ['日', '一', '二', '三', '四', '五', '六'][n.d.getDay()];
     var todayEl = document.getElementById('ckToday');
     if (todayEl) todayEl.textContent = n.full + ' 星期' + wk;
-    // 跨时段自动切换打卡类型
-    var allow = ckAllowedType();
-    if (ckType !== allow) {
-        ckApplyType(allow);
-        showToast('⏰ 已切换到「' + allow + '」时段');
-    }
 }
 
 // 拍照：用 Native.js 直接发 ACTION_IMAGE_CAPTURE，带 CAMERA_FACING_FRONT 强制前置
 // 说明：plus.camera 的 index 在 Android 被系统忽略，只有 Intent extra 能强制前置
 var ckShotTimer = null;
 var ckProcessing = false;   // 防重入：一次拍照只处理一张
-
-// ===== 拍照诊断日志（鸿蒙排查用）：屏幕底部绿色面板，点一下收起 =====
-function ckDiagBox() {
-    var b = document.getElementById('ckDiagBox');
-    if (!b) {
-        b = document.createElement('div');
-        b.id = 'ckDiagBox';
-        b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;max-height:45vh;overflow:auto;background:rgba(0,0,0,0.9);color:#0f0;font-size:11px;line-height:1.5;padding:8px;z-index:99999;white-space:pre-wrap;font-family:Consolas,monospace;display:none;';
-        b.onclick = function () { b.style.display = 'none'; };
-        document.body.appendChild(b);
-    }
-    return b;
-}
-function ckDiag(s) {
-    var t = new Date().toTimeString().slice(0, 8) + ' ' + s;
-    console.log('[CKDIAG] ' + s);
-    try {
-        var prev = localStorage.getItem('pd.ck.diag') || '';
-        localStorage.setItem('pd.ck.diag', (prev + '\n' + t).slice(-6000));
-    } catch (e) {}
-    var b = ckDiagBox();
-    b.style.display = 'block';
-    b.textContent += (b.textContent ? '\n' : '') + t;
-    if (b.textContent.length > 4000) b.textContent = b.textContent.slice(-4000);
-    b.scrollTop = b.scrollHeight;
-}
-function ckDiagShow() {
-    var b = ckDiagBox();
-    b.textContent = localStorage.getItem('pd.ck.diag') || '（无日志）';
-    b.style.display = 'block';
-}
-
 function ckTakePhoto() {
     if (ckProcessing) return;
     if (typeof plus === 'undefined' || !plus.android) { showToast('❌ 当前环境不支持相机'); return; }
-    if (!authUser) { showToast('🔒 打卡需要先登录账号'); if (typeof showLoginDialog === 'function') showLoginDialog(); return; }
-    currentUser = authUser.name || currentUser;   // 姓名强制取登录账号，防冒名
+    if (!currentUser) { showToast('请先点「修改」设置姓名'); return; }
     var areaEl = document.getElementById('ckArea');
     ckArea = areaEl ? String(areaEl.value || '').trim() : '';
     if (!ckArea) {
@@ -7794,14 +7731,6 @@ function ckTakePhoto() {
         return;
     }
     lsSet(CK_AREA_KEY, ckArea);   // 记住本次施工区域
-    // 该时段已打过卡：必须先删除上一条记录才能重新打卡
-    var allow = ckAllowedType();
-    if (ckType !== allow) ckApplyType(allow);
-    var today = ckNowDate().full;
-    var dup = ckRecords.some(function (r0) {
-        return r0.name === currentUser && r0.type === ckType && r0.date === today;
-    });
-    if (dup) { showToast('⏰ ' + ckType + ' 已打过卡，请先在打卡记录里删除上一条，才能重新打卡'); return; }
     var btn = document.getElementById('ckShoot');
     if (btn) { btn.disabled = true; btn.textContent = '📷 拍照中…'; }
     try {
@@ -7820,16 +7749,13 @@ function ckTakePhoto() {
         intent.putExtra('android.intent.extras.CAMERA_FACING_FRONT', true); // 强制前置
         intent.putExtra(MediaStore.EXTRA_OUTPUT, photoUri);
         intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        ckDiag('发起系统相机, EXTRA_OUTPUT=' + f.getAbsolutePath());
         main.startActivity(intent);
         ckWaitShot();
     } catch (e) {
-        ckDiag('❌ 系统相机 Intent 异常: ' + ((e && e.message) || e));
         // Native.js 方案不可用时回退到 plus.camera（可能落到后置）
         try {
             var cm = plus.camera.getCamera();
-            ckDiag('回退 plus.camera.captureImage');
-            cm.captureImage(function (p) { ckDiag('plus.camera 返回: ' + p); ckProcessPhoto(p); },
+            cm.captureImage(function (p) { ckProcessPhoto(p); },
                 function () { ckRestoreBtn(); showToast('❌ 拍照取消或失败'); },
                 { filename: '_doc/_ck_shot.jpg' });
         } catch (e2) { ckRestoreBtn(); showToast('❌ 相机异常：' + (e2.message || e2)); }
@@ -7840,7 +7766,6 @@ function ckTakePhoto() {
 // 文件大小连续 2 次一致才视为写完，避免写到一半就处理
 function ckWaitShot() {
     var tries = 0, visibleMs = 0, wasHidden = false, lastSize = -1, stable = 0;
-    ckDiag('轮询开始（等相机写 _doc/_ck_shot.jpg）');
     if (ckShotTimer) clearInterval(ckShotTimer);
     ckShotTimer = setInterval(function () {
         tries++;
@@ -7850,102 +7775,20 @@ function ckWaitShot() {
             entry.file(function (f) {
                 if (f.size > 1000) {
                     if (f.size === lastSize) { stable++; } else { stable = 0; }
-                    if (lastSize !== f.size) ckDiag('文件存在 size=' + f.size + ' try=' + tries);
                     lastSize = f.size;
                     if (stable >= 1) {   // 连续两次大小一致 → 写完了
                         clearInterval(ckShotTimer); ckShotTimer = null;
-                        ckDiag('✅ 相机已写完文件 size=' + f.size + ' → 开始处理');
                         ckProcessPhoto('_doc/_ck_shot.jpg');
                     }
                 }
-            }, function (e) { if (tries % 10 === 0) ckDiag('entry.file 失败: ' + JSON.stringify(e || {})); });
-        }, function (e) { if (tries % 10 === 0) ckDiag('try=' + tries + ' 文件不存在 hidden=' + wasHidden + ' visMs=' + visibleMs); });
+            }, function () {});
+        }, function () {});
         // 返回 APP 后 3 秒仍无文件视为取消；或总超时 40 秒
         if ((wasHidden && visibleMs > 3000 && tries > 8) || tries > 100) {
             clearInterval(ckShotTimer); ckShotTimer = null;
-            ckDiag('❌ 轮询结束: ' + (tries > 100 ? '总超时40秒' : '返回APP后3秒无文件') + ' hidden=' + wasHidden + ' visMs=' + visibleMs + ' size=' + lastSize);
             ckRestoreBtn();
-            ckAfterShotFail();   // 鸿蒙相机不写 EXTRA_OUTPUT → 去系统相册找回刚拍的照片
         }
     }, 400);
-}
-
-// 拍照后相机没写回文件：尝试从系统相册找回 3 分钟内最新照片（鸿蒙/华为相机会存进自己相册）
-function ckAfterShotFail() {
-    ckFindLatestPhoto(function (path) {
-        if (path) {
-            ckDiag('相册找回: ' + path);
-            if (confirm('相机没有把照片写回 APP，但在系统相册里找到了刚拍的照片。\n\n用它打卡吗？\n（取消可改点「🖼 从相册选照片打卡」）')) {
-                ckProcessPhoto(path);
-            } else {
-                showToast('可点「🖼 从相册选照片打卡」重新选择');
-            }
-        } else {
-            ckDiag('相册 3 分钟内无新照片');
-            showToast('⚠️ 相机未返回照片，请点「🖼 从相册选照片打卡」');
-        }
-    });
-}
-
-// 查系统相册最新一张照片（MediaStore），3 分钟内的才算刚拍的
-// 注意：不用 MediaStore$Images$Media 内部类（HBuilder 基座 importClass 处理 $ 会报 Unexpected token），
-// 直接 Uri.parse content://media/... 绕开
-function ckFindLatestPhoto(cb) {
-    try {
-        var main = plus.android.runtimeMainActivity();
-        var Uri = plus.android.importClass('android.net.Uri');
-        var uri = Uri.parse('content://media/external/images/media');   // 静态方法直接点
-        var cr = plus.android.invoke(main, 'getContentResolver');       // 实例方法 invoke
-        var cursor = plus.android.invoke(cr, 'query', uri, null, null, null, '_date_added DESC');
-        if (!cursor) { ckDiag('MediaStore query 返回空'); cb(null); return; }
-        var found = null;
-        if (plus.android.invoke(cursor, 'getCount') > 0 && plus.android.invoke(cursor, 'moveToNext')) {
-            var ciPath = plus.android.invoke(cursor, 'getColumnIndex', '_data');
-            var ciDate = plus.android.invoke(cursor, 'getColumnIndex', 'date_added');
-            var p = ciPath >= 0 ? plus.android.invoke(cursor, 'getString', ciPath) : '';
-            var d = ciDate >= 0 ? (Number(plus.android.invoke(cursor, 'getString', ciDate)) || 0) : 0;
-            var nowSec = Math.floor(Date.now() / 1000);
-            ckDiag('相册最新照片: ' + p + ' (+' + (nowSec - d) + 's)');
-            if (p && d > 0 && nowSec - d <= 180) found = p;
-        }
-        plus.android.invoke(cursor, 'close');
-        cb(found);
-    } catch (e) {
-        ckDiag('❌ 相册查询失败: ' + ((e && e.message) || e));
-        cb(null);
-    }
-}
-
-// 从系统相册选照片打卡（兜底：鸿蒙相机不写回文件时用这条）
-function ckPickFromAlbum() {
-    if (ckProcessing) return;
-    if (typeof plus === 'undefined') { showToast('❌ 当前环境不支持'); return; }
-    if (!authUser) { showToast('🔒 打卡需要先登录账号'); if (typeof showLoginDialog === 'function') showLoginDialog(); return; }
-    currentUser = authUser.name || currentUser;
-    var areaEl = document.getElementById('ckArea');
-    ckArea = areaEl ? String(areaEl.value || '').trim() : '';
-    if (!ckArea) {
-        showToast('请先填写施工区域');
-        if (areaEl) areaEl.focus();
-        return;
-    }
-    lsSet(CK_AREA_KEY, ckArea);
-    var allow = ckAllowedType();
-    if (ckType !== allow) ckApplyType(allow);
-    var today = ckNowDate().full;
-    var dup = ckRecords.some(function (r0) {
-        return r0.name === currentUser && r0.type === ckType && r0.date === today;
-    });
-    if (dup) { showToast('⏰ ' + ckType + ' 已打过卡，请先在打卡记录里删除上一条'); return; }
-    var btn = document.getElementById('ckAlbumPick');
-    if (btn) { btn.disabled = true; btn.textContent = '处理中…'; }
-    plus.gallery.pick(function (p) {
-        ckDiag('相册选图: ' + p);
-        if (btn) { btn.disabled = false; btn.textContent = '🖼 从相册选照片打卡'; }
-        ckProcessPhoto(p);
-    }, function () {
-        if (btn) { btn.disabled = false; btn.textContent = '🖼 从相册选照片打卡'; }
-    }, { filter: 'image', multiple: false });
 }
 
 // 读照片 → canvas 叠水印 → 存本地（防重入：一次拍照只处理一张）
@@ -7956,7 +7799,6 @@ function ckProcessPhoto(srcPath) {
     var n = ckNowDate();
     plus.io.resolveLocalFileSystemURL(srcPath, function (entry) {
         entry.file(function (file) {
-            ckDiag('处理照片: size=' + file.size);
             var reader = new plus.io.FileReader();
             reader.onloadend = function () {
                 var base64 = String(reader.result || '');
@@ -7964,7 +7806,7 @@ function ckProcessPhoto(srcPath) {
                 if (comma >= 0) base64 = base64.slice(comma + 1);
                 if (!base64) { done(); ckRestoreBtn(); return; }
                 ckAddWatermark(base64, n, function (wmBase64) {
-                    if (!wmBase64) { done(); ckRestoreBtn(); ckDiag('❌ 水印处理失败'); showToast('❌ 水印处理失败'); return; }
+                    if (!wmBase64) { done(); ckRestoreBtn(); showToast('❌ 水印处理失败'); return; }
                     var safeName = String(currentUser).replace(/[\/\\:*?"<>|]/g, '').trim();
                     var rec = {
                         id: 'ck_' + n.stamp,
@@ -7977,11 +7819,10 @@ function ckProcessPhoto(srcPath) {
                     };
                     // 只存压缩版（约109KB），不留原图；相机临时原图用后即删
                     ckMakeThumb(wmBase64, function (thumbB64) {
-                        if (!thumbB64) { done(); ckRestoreBtn(); ckDiag('❌ 压缩失败'); showToast('❌ 压缩失败'); return; }
+                        if (!thumbB64) { done(); ckRestoreBtn(); showToast('❌ 压缩失败'); return; }
                         ckWriteImage(rec.file, thumbB64, function (ok, err) {
                             done();
                             ckRestoreBtn();
-                            ckDiag((ok ? '✅ 本机保存成功 ' : '❌ 本机保存失败 ') + rec.file + (ok ? '' : ' err=' + (err || '')));
                             if (!ok) { showToast('❌ 保存失败：' + (err || '未知')); return; }
                             // 删除相机写出的临时原图 _ck_shot.jpg（约4.8MB）
                             try {
@@ -8014,12 +7855,10 @@ function ckProcessPhoto(srcPath) {
                             ckRender();
                             // 同步写一份到系统主相册（失败不影响打卡成功）
                             ckSaveToAlbum(rec.file, function (okAlbum) {
-                                ckDiag('相册保存: ' + (okAlbum ? 'ok' : '失败（不影响打卡）'));
                                 showToast('✅ 打卡成功：' + ckType + ' ' + n.time + (okAlbum ? ' · 已存入相册' : ''));
                             });
                             // 自动上传后台（失败不影响打卡成功，稍后自动重试）
                             ckS3Upload(rec.file, thumbB64, function (okUp, msg) {
-                                ckDiag((okUp ? '✅ 上传成功 ' : '❌ 上传失败 ') + rec.file + (okUp ? '' : ' err=' + (msg || '')));
                                 rec.up = okUp ? 1 : 0;
                                 rec.upMsg = okUp ? '' : (msg || '');
                                 lsSet(CK_REC_KEY, ckRecords);
@@ -8030,10 +7869,10 @@ function ckProcessPhoto(srcPath) {
                     });
                 });
             };
-            reader.onerror = function () { done(); ckRestoreBtn(); ckDiag('❌ FileReader 读图失败'); showToast('❌ 读取照片失败'); };
+            reader.onerror = function () { done(); ckRestoreBtn(); showToast('❌ 读取照片失败'); };
             reader.readAsDataURL(file);
         }, function (e) { done(); ckRestoreBtn(); showToast('❌ 读取照片失败'); });
-    }, function (e) { done(); ckRestoreBtn(); ckDiag('❌ resolveLocalFileSystemURL 找不到照片文件: ' + srcPath); showToast('❌ 找不到照片文件'); });
+    }, function (e) { done(); ckRestoreBtn(); showToast('❌ 找不到照片文件'); });
 }
 
 function ckRestoreBtn() {
@@ -8359,51 +8198,32 @@ function ckRender() {
     var box = document.getElementById('ckRecList');
     if (!box) return;
     var today = ckNowDate().full;
-    var dateEl = document.getElementById('ckRecDate');
-    if (dateEl && !dateEl.value) dateEl.value = today;
-    var viewDate = (dateEl && dateEl.value) ? dateEl.value : today;
-    var isToday = viewDate === today;
-    var backBtn = document.getElementById('ckRecBack');
-    if (backBtn) backBtn.style.display = isToday ? 'none' : '';
-    var todays = ckRecords.filter(function (r) { return r.date === viewDate; });
+    var todays = ckRecords.filter(function (r) { return r.date === today; });
     var stat = document.getElementById('ckRecStat');
     var counts = {};
     todays.forEach(function (r) { counts[r.type] = (counts[r.type] || 0) + 1; });
     var statParts = CK_TYPES.filter(function (t) { return counts[t]; }).map(function (t) { return t + counts[t]; });
-    if (stat) stat.textContent = (isToday ? '今日 ' : viewDate.slice(5) + ' ') + todays.length + ' 次' + (statParts.length ? ' · ' + statParts.join(' · ') : '');
-    if (!todays.length) {
-        box.innerHTML = '<div class="ck-empty">' + (isToday ? '今日暂无打卡记录<br>拍一张试试' : escapeHtml(viewDate) + ' 无打卡记录') + '</div>';
+    if (stat) stat.textContent = '今日 ' + todays.length + ' 次' + (statParts.length ? ' · ' + statParts.join(' · ') : '');
+    if (!ckRecords.length) {
+        box.innerHTML = '<div class="ck-empty">暂无打卡记录<br>拍一张试试</div>';
         return;
     }
     var html = '';
-    todays.forEach(function (r, i) {
-        var idx = ckRecords.indexOf(r);   // 映射回原始下标，保证打开/删除定位正确
+    ckRecords.slice(0, 50).forEach(function (r, i) {
         var p = ckRecPath(r);
         var upBadge = r.up === 1
             ? '<span style="color:var(--green-primary);font-size:10px;">已上传</span>'
             : (r.up === 0 ? '<span style="color:#FA5151;font-size:10px;">待上传</span>' : '');
         html += '<div class="ck-rec">' +
-            '<img class="ck-rec-thumb" src="' + (IS_APP ? p : '') + '" onclick="ckOpen(' + idx + ')" />' +
-            '<div class="ck-rec-info" onclick="ckOpen(' + idx + ')">' +
+            '<img class="ck-rec-thumb" src="' + (IS_APP ? p : '') + '" onclick="ckOpen(' + i + ')" />' +
+            '<div class="ck-rec-info" onclick="ckOpen(' + i + ')">' +
                 '<div class="ck-rec-t1">' + escapeHtml(r.type) + ' · ' + escapeHtml(r.name) + ' ' + upBadge + '</div>' +
                 '<div class="ck-rec-t2">' + (r.area ? escapeHtml(r.area) + ' · ' : '') + escapeHtml(r.date) + ' ' + escapeHtml(r.time) + '</div>' +
             '</div>' +
-            '<button class="ck-rec-del" onclick="ckDelete(' + idx + ')">删除</button>' +
+            '<button class="ck-rec-del" onclick="ckDelete(' + i + ')">删除</button>' +
         '</div>';
     });
     box.innerHTML = html;
-}
-
-/** 记录历史查看：切换日期重渲染 */
-function ckRecDateChanged() {
-    var el = document.getElementById('ckRecDate');
-    if (el && !el.value) el.value = ckNowDate().full;
-    ckRender();
-}
-function ckRecToday() {
-    var el = document.getElementById('ckRecDate');
-    if (el) el.value = ckNowDate().full;
-    ckRender();
 }
 
 function ckOpen(i) {
@@ -8419,7 +8239,7 @@ function ckOpen(i) {
 function ckDelete(i) {
     var r = ckRecords[i];
     if (!r) return;
-    if (!confirm('删除这条打卡记录？\n' + r.type + ' ' + r.time + '\n（只删除本机照片和记录，后台已上传的保留）')) return;
+    if (!confirm('删除这条打卡记录？\n' + r.type + ' ' + r.time + '\n（本机照片和后台已上传照片都会删除）')) return;
     try {
         if (typeof plus !== 'undefined' && plus.io) {
             var root = plus.io.convertLocalFileSystemURL('_doc/');
@@ -8429,7 +8249,8 @@ function ckDelete(i) {
             });
         }
     } catch (e) {}
-    // 后台已上传的照片不删（库里保留）
+    // 后台已上传的也一并删除
+    if (r.up === 1 && r.file) ckS3Delete(r.file, function () {});
     ckRecords.splice(i, 1);
     lsSet(CK_REC_KEY, ckRecords);
     ckRender();
