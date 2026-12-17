@@ -8235,23 +8235,24 @@ function ckRender() {
     todays.forEach(function (r) { counts[r.type] = (counts[r.type] || 0) + 1; });
     var statParts = CK_TYPES.filter(function (t) { return counts[t]; }).map(function (t) { return t + counts[t]; });
     if (stat) stat.textContent = '今日 ' + todays.length + ' 次' + (statParts.length ? ' · ' + statParts.join(' · ') : '');
-    if (!ckRecords.length) {
-        box.innerHTML = '<div class="ck-empty">暂无打卡记录<br>拍一张试试</div>';
+    if (!todays.length) {
+        box.innerHTML = '<div class="ck-empty">今日暂无打卡记录<br>拍一张试试</div>';
         return;
     }
     var html = '';
-    ckRecords.slice(0, 50).forEach(function (r, i) {
+    todays.forEach(function (r, i) {
+        var idx = ckRecords.indexOf(r);   // 映射回原始下标，保证打开/删除定位正确
         var p = ckRecPath(r);
         var upBadge = r.up === 1
             ? '<span style="color:var(--green-primary);font-size:10px;">已上传</span>'
             : (r.up === 0 ? '<span style="color:#FA5151;font-size:10px;">待上传</span>' : '');
         html += '<div class="ck-rec">' +
-            '<img class="ck-rec-thumb" src="' + (IS_APP ? p : '') + '" onclick="ckOpen(' + i + ')" />' +
-            '<div class="ck-rec-info" onclick="ckOpen(' + i + ')">' +
+            '<img class="ck-rec-thumb" src="' + (IS_APP ? p : '') + '" onclick="ckOpen(' + idx + ')" />' +
+            '<div class="ck-rec-info" onclick="ckOpen(' + idx + ')">' +
                 '<div class="ck-rec-t1">' + escapeHtml(r.type) + ' · ' + escapeHtml(r.name) + ' ' + upBadge + '</div>' +
                 '<div class="ck-rec-t2">' + (r.area ? escapeHtml(r.area) + ' · ' : '') + escapeHtml(r.date) + ' ' + escapeHtml(r.time) + '</div>' +
             '</div>' +
-            '<button class="ck-rec-del" onclick="ckDelete(' + i + ')">删除</button>' +
+            '<button class="ck-rec-del" onclick="ckDelete(' + idx + ')">删除</button>' +
         '</div>';
     });
     box.innerHTML = html;

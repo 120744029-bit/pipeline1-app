@@ -244,10 +244,11 @@ function render() {
     var areaEl = document.getElementById('area');
     if (document.activeElement !== areaEl) areaEl.value = ckArea;
     var recs = document.getElementById('recs');
-    if (!ckRecords.length) { recs.innerHTML = '<div class="sub" style="padding:14px 0;text-align:center">暂无记录</div>'; }
+    var todays = ckRecords.filter(function (r) { return r.date === today; });
+    if (!todays.length) { recs.innerHTML = '<div class="sub" style="padding:14px 0;text-align:center">今日暂无记录</div>'; }
     else {
         recs.innerHTML = '';
-        ckRecords.slice(0, 30).forEach(function (r) {
+        todays.forEach(function (r) {
             var d = document.createElement('div');
             d.className = 'rec';
             d.innerHTML = '<div class="info"><div class="l1">' + escapeHtml(r.type) + ' · ' + escapeHtml(r.date) + ' ' + escapeHtml(r.time) +
