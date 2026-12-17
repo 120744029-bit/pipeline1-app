@@ -1,8 +1,8 @@
 {
-    "version": "4.4.45",
-    "updateTime": "2026-12-10 08:30:00",
+    "version": "4.4.48",
+    "updateTime": "2026-12-17 09:04:33",
     "dataUpdateTime": "2026-12-16 16:29:01",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "检测时间改为历史数组：每次复检拍片时间累积保存，委托卡片显示最近检测时间和检测次数；多选导出检测时间列列出全部时间。",
-    "updatedAt": "2026-12-10 08:30"
+    "updateLog": "打卡必须先登录账号：未登录点拍照打卡会弹登录框，姓名强制取登录账号名字（防冒名）；网页版原本已强制登录。",
+    "updatedAt": "2026-12-17 09:04"
 }

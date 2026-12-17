@@ -7749,7 +7749,8 @@ var ckProcessing = false;   // 防重入：一次拍照只处理一张
 function ckTakePhoto() {
     if (ckProcessing) return;
     if (typeof plus === 'undefined' || !plus.android) { showToast('❌ 当前环境不支持相机'); return; }
-    if (!currentUser) { showToast('请先点「修改」设置姓名'); return; }
+    if (!authUser) { showToast('🔒 打卡需要先登录账号'); if (typeof showLoginDialog === 'function') showLoginDialog(); return; }
+    currentUser = authUser.name || currentUser;   // 姓名强制取登录账号，防冒名
     var areaEl = document.getElementById('ckArea');
     ckArea = areaEl ? String(areaEl.value || '').trim() : '';
     if (!ckArea) {
