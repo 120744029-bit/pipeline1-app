@@ -66,6 +66,10 @@ main { padding: 14px 14px calc(24px + env(safe-area-inset-bottom)); max-width: 5
   </div>
   <div class="card">
     <div class="row" style="margin-bottom:6px"><span class="name" style="font-size:14px">打卡记录</span><span class="sub" id="recSum"></span></div>
+    <div style="display:flex;gap:8px;margin-bottom:8px">
+      <input type="date" id="recDate" onchange="recDateChanged()" style="flex:1;padding:8px 10px;font-size:14px;border:1.5px solid #d5dce6;border-radius:9px;outline:none">
+      <button id="recBack" onclick="recToday()" style="display:none;padding:8px 12px;font-size:13px;border:1.5px solid #d5dce6;border-radius:9px;background:#f7f9fc;color:var(--txt)">↩ 今天</button>
+    </div>
     <div id="recs"></div>
   </div>
 </main>
@@ -244,11 +248,17 @@ function render() {
     var areaEl = document.getElementById('area');
     if (document.activeElement !== areaEl) areaEl.value = ckArea;
     var recs = document.getElementById('recs');
-    var todays = ckRecords.filter(function (r) { return r.date === today; });
-    if (!todays.length) { recs.innerHTML = '<div class="sub" style="padding:14px 0;text-align:center">今日暂无记录</div>'; }
+    var dateEl = document.getElementById('recDate');
+    if (dateEl && !dateEl.value) dateEl.value = today;
+    var viewDate = (dateEl && dateEl.value) ? dateEl.value : today;
+    var isToday = viewDate === today;
+    var backBtn = document.getElementById('recBack');
+    if (backBtn) backBtn.style.display = isToday ? 'none' : '';
+    var viewRecs = ckRecords.filter(function (r) { return r.date === viewDate; });
+    if (!viewRecs.length) { recs.innerHTML = '<div class="sub" style="padding:14px 0;text-align:center">' + (isToday ? '今日暂无记录' : escapeHtml(viewDate) + ' 无打卡记录') + '</div>'; }
     else {
         recs.innerHTML = '';
-        todays.forEach(function (r) {
+        viewRecs.forEach(function (r) {
             var d = document.createElement('div');
             d.className = 'rec';
             d.innerHTML = '<div class="info"><div class="l1">' + escapeHtml(r.type) + ' · ' + escapeHtml(r.date) + ' ' + escapeHtml(r.time) +
@@ -263,9 +273,17 @@ function render() {
             b.onclick = function () { delRec(b.getAttribute('data-id')); };
         });
     }
-    var today = nowDate().full;
-    var n = ckRecords.filter(function (r) { return r.date === today; }).length;
-    document.getElementById('recSum').textContent = '今日 ' + n + ' 条';
+    document.getElementById('recSum').textContent = (isToday ? '今日 ' : viewDate.slice(5) + ' ') + viewRecs.length + ' 条';
+}
+function recDateChanged() {
+    var el = document.getElementById('recDate');
+    if (el && !el.value) el.value = nowDate().full;
+    render();
+}
+function recToday() {
+    var el = document.getElementById('recDate');
+    if (el) el.value = nowDate().full;
+    render();
 }
 document.getElementById('area').addEventListener('input', function () {
     ckArea = this.value.trim();

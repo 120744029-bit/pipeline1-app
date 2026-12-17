@@ -1251,6 +1251,10 @@
             <b>打卡记录</b>
             <span id="ckRecStat">今日 0 次</span>
         </div>
+        <div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">
+            <input type="date" id="ckRecDate" onchange="ckRecDateChanged()" style="flex:1;background:var(--bg-input);border:1px solid var(--border);border-radius:8px;color:var(--text-primary);padding:6px 8px;font-size:calc(13px * var(--font-scale))">
+            <button id="ckRecBack" onclick="ckRecToday()" style="display:none;background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;color:var(--text-primary);padding:6px 12px;font-size:calc(13px * var(--font-scale))">↩ 今天</button>
+        </div>
         <div id="ckRecList"></div>
     </div>
 
@@ -8229,14 +8233,20 @@ function ckRender() {
     var box = document.getElementById('ckRecList');
     if (!box) return;
     var today = ckNowDate().full;
-    var todays = ckRecords.filter(function (r) { return r.date === today; });
+    var dateEl = document.getElementById('ckRecDate');
+    if (dateEl && !dateEl.value) dateEl.value = today;
+    var viewDate = (dateEl && dateEl.value) ? dateEl.value : today;
+    var isToday = viewDate === today;
+    var backBtn = document.getElementById('ckRecBack');
+    if (backBtn) backBtn.style.display = isToday ? 'none' : '';
+    var todays = ckRecords.filter(function (r) { return r.date === viewDate; });
     var stat = document.getElementById('ckRecStat');
     var counts = {};
     todays.forEach(function (r) { counts[r.type] = (counts[r.type] || 0) + 1; });
     var statParts = CK_TYPES.filter(function (t) { return counts[t]; }).map(function (t) { return t + counts[t]; });
-    if (stat) stat.textContent = '今日 ' + todays.length + ' 次' + (statParts.length ? ' · ' + statParts.join(' · ') : '');
+    if (stat) stat.textContent = (isToday ? '今日 ' : viewDate.slice(5) + ' ') + todays.length + ' 次' + (statParts.length ? ' · ' + statParts.join(' · ') : '');
     if (!todays.length) {
-        box.innerHTML = '<div class="ck-empty">今日暂无打卡记录<br>拍一张试试</div>';
+        box.innerHTML = '<div class="ck-empty">' + (isToday ? '今日暂无打卡记录<br>拍一张试试' : escapeHtml(viewDate) + ' 无打卡记录') + '</div>';
         return;
     }
     var html = '';
@@ -8256,6 +8266,18 @@ function ckRender() {
         '</div>';
     });
     box.innerHTML = html;
+}
+
+/** 记录历史查看：切换日期重渲染 */
+function ckRecDateChanged() {
+    var el = document.getElementById('ckRecDate');
+    if (el && !el.value) el.value = ckNowDate().full;
+    ckRender();
+}
+function ckRecToday() {
+    var el = document.getElementById('ckRecDate');
+    if (el) el.value = ckNowDate().full;
+    ckRender();
 }
 
 function ckOpen(i) {
