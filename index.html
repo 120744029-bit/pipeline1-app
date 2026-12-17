@@ -1228,8 +1228,7 @@
                 <input class="ck-area-input" id="ckArea" type="text" maxlength="40" placeholder="必填，请输入施工区域" autocomplete="off">
             </div>
             <div class="ck-user-row">
-                <span class="ck-user-name" id="ckUser">👤 未设置姓名</span>
-                <button class="ck-user-edit" onclick="ckEditUser()">修改</button>
+                <span class="ck-user-name" id="ckUser">👤 未登录</span>
             </div>
             <div class="ck-now" id="ckNow">--:--:--</div>
             <div class="ck-today" id="ckToday"></div>
@@ -7624,7 +7623,10 @@ function ckEditUser() {
 
 function ckRefreshUser() {
     var el = document.getElementById('ckUser');
-    if (el) el.textContent = currentUser ? ('👤 ' + currentUser) : '👤 未设置姓名';
+    if (!el) return;
+    // 姓名显示以登录账号为准（登录后不可手改，防冒名）
+    var nm = (typeof authUser !== 'undefined' && authUser && authUser.name) ? authUser.name : currentUser;
+    el.textContent = nm ? ('👤 ' + nm) : '👤 未登录';
 }
 
 // 60 天自动清理：删除本机过期打卡照片与记录（后台 S3 那份由 bucket 生命周期规则自动删）
