@@ -265,12 +265,8 @@ function render() {
                 '</div><div class="l2">👤 ' + escapeHtml(r.name) + ' · 区域 ' + escapeHtml(r.area || '-') + '</div></div>' +
                 (r.up === 1
                     ? '<span class="badge b-ok">已上传</span>'
-                    : '<span class="badge ' + (r.up === 2 ? 'b-fail">上传失败' : 'b-wait">待上传') + '</span>') +
-                '<button class="del" data-id="' + escapeHtml(r.id) + '">删除</button>';
+                    : '<span class="badge ' + (r.up === 2 ? 'b-fail">上传失败' : 'b-wait">待上传') + '</span>');
             recs.appendChild(d);
-        });
-        recs.querySelectorAll('.del').forEach(function (b) {
-            b.onclick = function () { delRec(b.getAttribute('data-id')); };
         });
     }
     document.getElementById('recSum').textContent = (isToday ? '今日 ' : viewDate.slice(5) + ' ') + viewRecs.length + ' 条';
@@ -347,9 +343,10 @@ function onFile(input) {
         return r0.name === ckName && r0.type === ckType && r0.date === today;
     });
     if (dup) {
-        toast('⏰ ' + ckType + ' 已打过卡，请先删除上一条记录，才能重新打卡');
-        input.value = '';
-        return;
+        if (!confirm('⏰ ' + ckType + ' 已打过卡，重新打卡将覆盖上一条记录（保留最新），确定吗？')) {
+            input.value = '';
+            return;
+        }
     }
     ckProcessing = true;
     var btn = document.getElementById('shot');
@@ -444,17 +441,7 @@ function retryPending() {
     })();
 }
 
-// 删除一条记录（已上传的同步删后台照片）
-function delRec(id) {
-    if (!confirm('删除这条打卡记录？')) return;
-    var r = ckRecords.filter(function (r0) { return r0.id === id; })[0];
-    if (!r) return;
-    ckRecords = ckRecords.filter(function (r0) { return r0.id !== id; });
-    localStorage.removeItem('cw.pend.' + id);
-    save(); render();
-    if (r.up === 1 && r.file) s3Delete(r.file, function () {});
-    toast('已删除');
-}
+// 记录不支持删除（防止误删库里照片）；同槽位重打卡会覆盖保留最新
 
 // ===== 水印 =====
 function addWatermark(base64, n, cb) {
