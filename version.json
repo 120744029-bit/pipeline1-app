@@ -1,7 +1,7 @@
 {
     "version": "4.4.50",
     "updateTime": "2026-12-17 14:10:00",
-    "dataUpdateTime": "2026-12-17 19:00:44",
+    "dataUpdateTime": "2026-12-18 17:40:44",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
     "updateLog": "版本回退：恢复为 4.4.45 原版内容（与原安装包完全一致，无打卡页），用于覆盖此前误发的更新。",
     "updatedAt": "2026-12-17 14:10"
