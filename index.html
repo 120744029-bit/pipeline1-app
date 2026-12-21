@@ -2589,6 +2589,7 @@ function comRepairTap(id) {
         }
     } else if (rp.s === '已返修') {
         if (!admin) { showToast('此操作需要管理员登录'); return; }
+        next = '返修已点';
         var msg1 = '焊工已返修，确认点口通过？\n自动追加日期并记为「返修已点」';
         if (typeof plus !== 'undefined' && plus.nativeUI && plus.nativeUI.confirm) {
             plus.nativeUI.confirm(msg1, function (e) { if (e.index === 0) comRepairSave(id, '返修已点', who || '管理员'); }, '返修状态', ['确定', '取消']);
@@ -2598,6 +2599,7 @@ function comRepairTap(id) {
         who = who || '管理员';
     } else {
         if (!admin) { showToast('此操作需要管理员登录'); return; }
+        next = '未返修';
         var msg2 = '返修口没有通过，退回「未返修」？\n自动追加日期';
         if (typeof plus !== 'undefined' && plus.nativeUI && plus.nativeUI.confirm) {
             plus.nativeUI.confirm(msg2, function (e) { if (e.index === 0) comRepairSave(id, '未返修', who || '管理员'); }, '返修状态', ['确定', '取消']);
