@@ -2246,6 +2246,62 @@ function comRepairHistText(h) {
     var u = h.user || h['操作人'] || '';
     return st + (d ? ' ' + d : '') + (u ? ' · ' + u : '');
 }
+function comRepairState(h) {
+    if (typeof h === 'string') {
+        if (h.indexOf('未返修') === 0) return '未返修';
+        if (h.indexOf('返修已点') === 0) return '返修已点';
+        if (h.indexOf('已返修') === 0) return '已返修';
+        return '';
+    }
+    return (h && (h['状态'] || h.status)) || '';
+}
+// 平铺历史按「一轮」分组：未返修 → 已返修 → 返修已点 → 退回未返修（没通过）
+function comRepairRounds(hist) {
+    var rounds = [], cur = [];
+    (hist || []).forEach(function (h) {
+        var st = comRepairState(h);
+        cur.push({ s: st, t: comRepairHistText(h) });
+        if (st === '未返修') {
+            if (cur.length === 1) return;              // 开头的未返修=第一轮起点，不结算
+            rounds.push(cur);
+            cur = [{ s: st, t: comRepairHistText(h) }]; // 退回未返修同时作为下一轮起点
+        }
+    });
+    if (cur.length) rounds.push(cur);
+    return rounds;
+}
+function comCloseRepairHist() {
+    var m = document.getElementById('comHistMask');
+    if (m) m.remove();
+}
+// 点「返修历史」按钮：弹窗逐轮显示完整状态链
+function comRepairHistDialog(id) {
+    var r = comItems.filter(function (x) { return comId(x) === id; })[0];
+    if (!r) return;
+    var rp = comRepairOf(r);
+    var rounds = comRepairRounds(rp.hist);
+    var body = rounds.map(function (rd, i) {
+        var nodes = rd.map(function (n) {
+            var color = n.s === '已返修' ? '#EF9F27' : (n.s === '返修已点' ? '#5DCAA5' : '#E24B4A');
+            var rest = n.t.replace(/^(未返修|返修已点|已返修)\s*/, '').trim();
+            return '<div style="padding:5px 0 5px 10px;border-left:2px solid ' + color + ';margin-left:4px;">' +
+                '<span style="color:' + color + ';font-weight:600;">' + comEsc(n.s || '—') + '</span>' +
+                (rest ? '<span style="color:var(--text-secondary);margin-left:8px;">' + comEsc(rest) + '</span>' : '') + '</div>';
+        }).join('');
+        return '<div style="margin-bottom:12px;"><div style="font-weight:600;color:var(--text-primary);margin-bottom:5px;">第 ' + (i + 1) + ' 次返修</div>' + nodes + '</div>';
+    }).join('');
+    var mask = document.createElement('div');
+    mask.id = 'comHistMask';
+    mask.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;';
+    mask.innerHTML = '<div style="background:var(--bg-card,#fff);border-radius:10px;width:100%;max-width:480px;max-height:80vh;display:flex;flex-direction:column;">' +
+        '<div style="padding:14px 16px;border-bottom:1px solid var(--border-light);display:flex;justify-content:space-between;align-items:center;">' +
+        '<span style="font-weight:600;font-size:15px;">返修历史 · ' + comEsc(r['图纸号'] || '') + ' / ' + comEsc(r['焊口号'] || '') + '</span>' +
+        '<span onclick="comCloseRepairHist()" style="cursor:pointer;font-size:20px;color:var(--text-secondary);">×</span></div>' +
+        '<div style="padding:14px 16px;overflow:auto;font-size:12px;line-height:1.6;">' + (body || '暂无历史') + '</div>' +
+        '<div style="padding:10px 16px;border-top:1px solid var(--border-light);text-align:right;"><button onclick="comCloseRepairHist()" style="padding:6px 18px;border:1px solid var(--border-light);border-radius:6px;background:var(--bg-card);color:var(--text-primary);cursor:pointer;">关闭</button></div></div>';
+    mask.onclick = function (e) { if (e.target === mask) comCloseRepairHist(); };
+    document.body.appendChild(mask);
+}
 function comDetectArr(v) {
     if (Array.isArray(v)) return v.filter(function (s) { return s !== '' && s != null; });
     return (v ? [String(v)] : []);
@@ -2372,15 +2428,10 @@ function comRender() {
         var canUndo = d.src === 'live';
         var rpColor = rp.s === '返修已点' ? C_DONE : (rp.s === '已返修' ? C_RTBAD : C_TODO);
         var rpText = rp.s ? (rp.s + (rp.d ? ' ' + rp.d : '') + (rp.u ? ' · ' + rp.u : '')) : '—';
-        var rpDone = rp.hist.filter(function (h) {
-            if (typeof h === 'string') return h.indexOf('已返修') === 0;
-            return h && (h['状态'] || h.status) === '已返修';
-        });
-        var rpDoneText = rpDone.length
-            ? rpDone.map(function (h) { return comRepairHistText(h).replace(/^已返修\s*/, ''); }).filter(Boolean).join(' → ')
-            : ((rp.d || '') + (rp.u ? ' · ' + rp.u : ''));
+        var rpRounds = comRepairRounds(rp.hist);
+        var rpDoneCount = rpRounds.length;
         var rpLine = '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;font-size:11px;">' +
-            '<span style="color:var(--text-secondary);">已返修 ' + comEsc(rpDoneText || '—') + '</span>' +
+            '<span onclick="if(!comSelMode)comRepairHistDialog(\'' + comEsc(id) + '\')" style="color:#85B7EB;font-weight:600;cursor:pointer;border:1px solid #85B7EB;border-radius:4px;padding:1px 6px;">📋 返修历史' + (rpDoneCount ? '（' + rpDoneCount + '次）' : '') + '</span>' +
             '<span onclick="if(!comSelMode)comRepairTap(\'' + comEsc(id) + '\')" style="color:' + rpColor + ';font-weight:600;cursor:pointer;">' + comEsc(rpText) + ' ›</span></div>';
         return '<div style="background:var(--bg-card);border:1px solid var(--border-light);border-radius:8px;padding:10px 11px;margin-bottom:8px;' + (comSelMode && comSel[id] ? 'outline:2px solid #185FA5;' : '') + '"' + (comSelMode ? ' onclick="comSelTap(\'' + comEsc(id) + '\')"' : '') + '>' +
             '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
