@@ -17,8 +17,8 @@
     {
       "area": "13",
       "total": 6088.5,
-      "welded": 2711.0,
-      "unwelded": 3377.5,
+      "welded": 2736.5,
+      "unwelded": 3352.0,
       "note": ""
     },
     {
@@ -59,7 +59,7 @@
   ],
   "summary": {
     "total": 36043.0,
-    "welded": 29400.25,
-    "unwelded": 5342.5
+    "welded": 29425.75,
+    "unwelded": 5317.0
   }
 }
