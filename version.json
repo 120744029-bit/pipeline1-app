@@ -1,8 +1,8 @@
 {
-    "version": "4.4.51",
-    "updateTime": "2026-12-21 10:52:00",
+    "version": "4.4.52",
+    "updateTime": "2026-12-25 20:59:31",
     "dataUpdateTime": "2026-12-25 20:12:54",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
-    "updateLog": "委托单：返修历史改为按钮，点击弹窗按轮显示完整返修过程（未返修→已返修→返修已点→退回未返修）。",
-    "updatedAt": "2026-12-21 10:52"
+    "updateLog": "委托单：多选模式新增「全选/取消全选」按钮，全选当前筛选后可见的委托。",
+    "updatedAt": "2026-12-25 20:59:31"
 }
