@@ -1,7 +1,7 @@
 {
     "version": "4.4.52",
     "updateTime": "2026-12-25 20:59:31",
-    "dataUpdateTime": "2026-12-26 17:27:30",
+    "dataUpdateTime": "2026-12-27 08:42:04",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
     "updateLog": "委托单：多选模式新增「全选/取消全选」按钮，全选当前筛选后可见的委托。",
     "updatedAt": "2026-12-25 20:59:31"
