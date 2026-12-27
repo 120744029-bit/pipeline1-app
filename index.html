@@ -2222,10 +2222,11 @@ function comId(r) {
 function comDot(r) {
     var id = comId(r);
     var live = comLive[id];
-    if (live && live['状态']) return { s: live['状态'], d: live['日期'] || '', u: live['user'] || '', src: 'live' };
+    var note = (live && live.note) || '';
+    if (live && live['状态'] === '已点') return { s: '已点', d: live['日期'] || '', u: live['user'] || '', note: note, src: 'live' };
     var s = r['点口状态'] || '';
-    if (s && s !== '未点') return { s: s, d: r['点口日期'] || '', u: r['点口操作人'] || '', src: 'static' };
-    return { s: '', d: '', u: '', src: '' };
+    if (s && s !== '未点') return { s: s, d: r['点口日期'] || '', u: r['点口操作人'] || '', note: note, src: 'static' };
+    return { s: '', d: '', u: '', note: note, src: '' };
 }
 function comNeedRepair(r) {
     var rt = String(r['RT状态'] || '');
@@ -2435,6 +2436,10 @@ function comRender() {
         var rpLine = '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:5px;font-size:11px;">' +
             '<span onclick="if(!comSelMode)comRepairHistDialog(\'' + comEsc(id) + '\')" style="color:#85B7EB;font-weight:600;cursor:pointer;border:1px solid #85B7EB;border-radius:4px;padding:1px 6px;">📋 返修历史' + (rpDoneCount ? '（' + rpDoneCount + '次）' : '') + '</span>' +
             '<span onclick="if(!comSelMode)comRepairTap(\'' + comEsc(id) + '\')" style="color:' + rpColor + ';font-weight:600;cursor:pointer;">' + comEsc(rpText) + ' ›</span></div>';
+        var noteLine = !d.s ? '<div style="display:flex;align-items:flex-start;gap:6px;margin-top:5px;font-size:11px;">' +
+            '<span onclick="if(!comSelMode)comNoteDialog(\'' + comEsc(id) + '\')" style="color:#EF9F27;font-weight:600;cursor:pointer;border:1px solid #EF9F27;border-radius:4px;padding:1px 6px;flex-shrink:0;">📝 备注</span>' +
+            (d.note ? '<span style="color:var(--text-secondary);flex:1;word-break:break-all;line-height:1.4;">' + comEsc(d.note) + '</span>' : '') +
+            '</div>' : '';
         return '<div style="background:var(--bg-card);border:1px solid var(--border-light);border-radius:8px;padding:10px 11px;margin-bottom:8px;' + (comSelMode && comSel[id] ? 'outline:2px solid #185FA5;' : '') + '"' + (comSelMode ? ' onclick="comSelTap(\'' + comEsc(id) + '\')"' : '') + '>' +
             '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
             (comSelMode ? '<span style="color:' + (comSel[id] ? '#185FA5' : 'var(--text-secondary)') + ';font-size:16px;line-height:1;flex-shrink:0;">' + (comSel[id] ? '☑' : '☐') + '</span>' : '') +
@@ -2446,6 +2451,7 @@ function comRender() {
             '<span style="color:' + rtColor + ';">RT状态 ' + comEsc(rt || '—') + (comDetectText(r['检测时间']) ? ' · 检测 ' + comEsc(comDetectText(r['检测时间'])) : '') + '</span>' +
             '<span onclick="if(!comSelMode)comDotTap(\'' + comEsc(id) + '\')" style="color:' + dotColor + ';font-weight:600;cursor:pointer;">' + dotText + '</span></div>' +
             (comNeedRepair(r) ? rpLine : '') +
+            noteLine +
             (canUndo ? '<div style="text-align:right;font-size:10px;color:var(--text-secondary);margin-top:3px;">动态库 · 点击可撤销</div>' : '') +
             '</div>';
     }).join('') + (list.length > 400 ? '<div style="text-align:center;font-size:12px;color:var(--text-secondary);padding:10px;">仅显示前 400 条，请用筛选缩小范围</div>' : '');
@@ -2582,10 +2588,51 @@ function comDotSave(id, status) {
     }).then(function (r) { return r.json(); }).then(function (j) {
         if (!j || !j.success) { showToast('写入失败：' + ((j && j.message) || '接口异常')); return; }
         if (status === '未点') delete comLive[id];
-        else comLive[id] = { '状态': status, '日期': payload.date, user: payload.user };
+        else comLive[id] = { '状态': status, '日期': payload.date, user: payload.user, note: '' };
         showToast(status === '已点' ? '✅ 已点（' + payload.date + '）' : '✅ 已撤销点口');
         comRender();
     }).catch(function (e) { showToast('写入失败：' + (e.message || e)); });
+}
+function comCloseNoteDialog() {
+    var m = document.getElementById('comNoteMask'); if (m) m.remove();
+}
+function comNoteDialog(id) {
+    var r = comItems.filter(function (x) { return comId(x) === id; })[0];
+    if (!r) return;
+    var d = comDot(r);
+    comCloseNoteDialog();
+    var mask = document.createElement('div');
+    mask.id = 'comNoteMask';
+    mask.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;';
+    mask.innerHTML = '<div style="background:var(--bg-card,#fff);border-radius:10px;width:100%;max-width:440px;display:flex;flex-direction:column;">' +
+        '<div style="padding:14px 16px;border-bottom:1px solid var(--border-light);display:flex;justify-content:space-between;align-items:center;">' +
+        '<span style="font-weight:600;font-size:15px;">📝 未点口备注</span>' +
+        '<span onclick="comCloseNoteDialog()" style="cursor:pointer;font-size:20px;color:var(--text-secondary);">×</span></div>' +
+        '<div style="padding:14px 16px 8px;font-size:12px;color:var(--text-secondary);">' + comEsc(r['管线号'] || '') + ' · ' + comEsc(r['焊口号'] || '') + ' · 记录为什么不能点口</div>' +
+        '<textarea id="comNoteInput" rows="4" placeholder="例如：焊口未焊接 / 返修未完成 / 业主审核中…" style="margin:0 16px;padding:9px;border:1px solid var(--border-light);border-radius:6px;background:var(--bg-card);color:var(--text-primary);font-size:13px;resize:vertical;">' + comEsc(d.note) + '</textarea>' +
+        '<div style="padding:12px 16px;display:flex;justify-content:flex-end;gap:8px;">' +
+        '<button onclick="comNoteSave(\'' + comEsc(id) + '\', true)" style="padding:6px 12px;border:1px solid var(--border-light);border-radius:6px;background:transparent;color:var(--text-secondary);">清空</button>' +
+        '<button onclick="comCloseNoteDialog()" style="padding:6px 12px;border:1px solid var(--border-light);border-radius:6px;background:transparent;color:var(--text-primary);">取消</button>' +
+        '<button onclick="comNoteSave(\'' + comEsc(id) + '\', false)" style="padding:6px 16px;border:none;border-radius:6px;background:var(--green-primary);color:#fff;">保存</button></div></div>';
+    mask.onclick = function (e) { if (e.target === mask) comCloseNoteDialog(); };
+    document.body.appendChild(mask);
+}
+function comNoteSave(id, clear) {
+    var inp = document.getElementById('comNoteInput');
+    var note = clear ? '' : String((inp && inp.value) || '').trim();
+    var payload = { id: id, status: '未点', note: note, user: (authUser && authUser.name) || currentUser || '' };
+    fetch(API_BASE_URL + '/kv?action=save-commission', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.success) { showToast('备注保存失败：' + ((j && j.message) || '接口异常')); return; }
+        if (note) comLive[id] = { '状态': '未点', note: note, user: payload.user };
+        else delete comLive[id];
+        comCloseNoteDialog();
+        showToast(note ? '✅ 备注已保存' : '✅ 备注已清空');
+        comRender();
+    }).catch(function (e) { showToast('备注保存失败：' + (e.message || e)); });
 }
 function comRepairTap(id) {
     var r = comItems.filter(function (x) { return comId(x) === id; })[0];

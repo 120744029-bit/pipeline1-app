@@ -77,7 +77,12 @@ export async function handler(req, res) {
 
     const { action } = req.query;
   if (!_checkApp(req, res)) return;
-  if (['save-commission', 'delete-commission'].indexOf(action) !== -1 && !_needAdmin(req, res)) return;
+  // 点口备注：普通用户可写「未点 + 非空备注」，其余点口写入/撤销仍需管理员
+  if (['save-commission', 'delete-commission'].indexOf(action) !== -1) {
+    const _b = req.body || {};
+    const _noteOnly = action === 'save-commission' && _b.status === '未点' && typeof _b.note === 'string' && _b.note.trim() !== '';
+    if (!_noteOnly && !_needAdmin(req, res)) return;
+  }
   // 返修：游客只能写「已返修」，其余状态（返修已点/退回未返修）需管理员
   if (action === 'save-repair') {
     const rst = (req.body && req.body.status) || '';
@@ -253,21 +258,22 @@ export async function handler(req, res) {
         // ============================================================
         if (action === 'save-commission') {
             if (req.method !== 'POST') return res.status(405).json({ success: false, message: '仅支持 POST' });
-            const { id, status, date, user } = req.body || {};
+            const { id, status, date, user, note } = req.body || {};
             if (!id) return res.status(400).json({ success: false, message: '缺少 id' });
             if (status !== '已点' && status !== '未点') return res.status(400).json({ success: false, message: '状态只能是 已点/未点' });
             const key = `点口_${id}`;
-            if (status === '未点') {
+            const noteText = typeof note === 'string' ? note.trim() : '';
+            if (status === '未点' && !noteText) {
                 await httpsGet(`${UPSTASH_URL}/del/${encodeURIComponent(key)}`, authHeaders);
                 return res.status(200).json({ success: true, message: '已撤销点口' });
             }
-            const data = { id, status, date: date || new Date().toISOString().slice(0, 10), user: user || '', time: Date.now() };
+            const data = { id, status, date: status === '已点' ? (date || new Date().toISOString().slice(0, 10)) : '', user: user || '', note: noteText, time: Date.now() };
             const saveRes = await httpsPost(
                 `${UPSTASH_URL}/set/${encodeURIComponent(key)}`,
                 { ...authHeaders, 'Content-Type': 'application/json' },
                 JSON.stringify(JSON.stringify(data))
             );
-            return res.status(200).json({ success: saveRes.status === 200, message: '点口状态已写入' });
+            return res.status(200).json({ success: saveRes.status === 200, message: noteText ? '备注已写入' : '点口状态已写入' });
         }
 
         if (action === 'get-commission') {
@@ -285,7 +291,7 @@ export async function handler(req, res) {
                     let v = vals[idx];
                     if (v == null) return;
                     try { if (typeof v === 'string') v = JSON.parse(v); if (typeof v === 'string') v = JSON.parse(v); } catch (e) { return; }
-                    if (v && v.id) result[v.id] = { '状态': v.status || '已点', '日期': v.date || '', user: v.user || '' };
+                    if (v && v.id) result[v.id] = { '状态': v.status || '已点', '日期': v.date || '', user: v.user || '', note: v.note || '' };
                 });
             }
             return res.status(200).json({ success: true, data: result });
