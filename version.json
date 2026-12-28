@@ -1,7 +1,7 @@
 {
     "version": "4.4.53",
     "updateTime": "2026-12-27 12:31:13",
-    "dataUpdateTime": "2026-12-27 17:26:46",
+    "dataUpdateTime": "2026-12-28 17:54:47",
     "wgtUrl": "https://pipeline1-app-sjb7zjvz.edgeone.dev/update.wgt",
     "updateLog": "委托单：未点口可添加「不能点口」备注，桌面端可将备注加入静态库或删除，导出全部带点口备注。",
     "updatedAt": "2026-12-27 12:31:13"
